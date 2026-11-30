@@ -31,7 +31,7 @@ export function QuestionForm({ question, lockedType, onSubmit, onCancel }: Quest
 
   const [type, setType] = useState<QuestionType>(question?.type ?? lockedType ?? 'Mcq');
   const [text, setText] = useState(question?.text ?? '');
-  const [marks, setMarks] = useState(question ? question.marks.toFixed(2) : '1');
+  const [marks, setMarks] = useState(question ? (question.marks === null ? '' : question.marks.toFixed(2)) : '1');
   const [modelAnswer, setModelAnswer] = useState(question?.modelAnswer ?? '');
   const [options, setOptions] = useState<OptionDraft[]>(() =>
     question && question.options.length > 0
@@ -49,7 +49,7 @@ export function QuestionForm({ question, lockedType, onSubmit, onCancel }: Quest
     setOptions((previous) => previous.map((option) => (option.key === key ? { ...option, isCorrect: !option.isCorrect } : option)));
   const removeOption = (key: number) => setOptions((previous) => previous.filter((option) => option.key !== key));
 
-  const validate = (): FieldErrors => validateQuestionDraft({ type, text, marks, modelAnswer, options });
+  const validate = (): FieldErrors => validateQuestionDraft({ type, text, marks, modelAnswer, options }, true); // empty marks = not set yet (Draft)
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -67,7 +67,7 @@ export function QuestionForm({ question, lockedType, onSubmit, onCancel }: Quest
       await onSubmit({
         type,
         text: text.trim(),
-        marks: Number(marks.trim()),
+        marks: marks.trim() === '' ? null : Number(marks.trim()),
         modelAnswer: modelAnswer.trim() ? modelAnswer.trim() : null,
         options: type === 'Mcq' ? options.map((option) => ({ text: option.text.trim(), isCorrect: option.isCorrect })) : [],
       });

@@ -19,6 +19,12 @@ export function distributeMarks(total: number, count: number): number[] | null {
 
 export const sumMarks = (marks: readonly number[]): number => fromCents(marks.reduce((sum, mark) => sum + toCents(mark), 0));
 
+// Adds up the marks that are set. A null (not set yet) is skipped, never counted as 0; `missing` says how many were skipped.
+export function totalKnownMarks(items: ReadonlyArray<{ marks: number | null }>): { total: number; missing: number } {
+  const known = items.flatMap((item) => (item.marks === null ? [] : [item.marks]));
+  return { total: sumMarks(known), missing: items.length - known.length };
+}
+
 export type MarksProblem = 'totalRequired' | 'totalInvalid' | 'totalTooLarge' | 'tooManyQuestions' | 'markInvalid' | 'sumMismatch';
 
 // Parses text such as "2.5" (a dot or an Arabic decimal comma, no thousands separators). null when it is not a number.

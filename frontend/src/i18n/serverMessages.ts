@@ -125,8 +125,12 @@ const LRI = '⁦';
 const PDI = '⁩';
 
 export function localizeServerMessage(message: string, i18n: Pick<I18n, 't' | 'lang'>): string {
-  // The server's own text is already English.
-  if (i18n.lang === 'en') return message;
+  // The server's own text is already English. One exception: a question without valid marks blocks publishing, and the
+  // plain "invalid marks" text does not say that every question needs marks, so it is replaced by the fuller one.
+  if (i18n.lang === 'en') {
+    const badMarks = /^Question (\d+) has invalid marks\.$/.exec(message);
+    return badMarks ? i18n.t('srv.questionBadMarks', { n: badMarks[1] }) : message;
+  }
   for (const { pattern, key, params } of RULES) {
     const match = pattern.exec(message);
     if (match) {

@@ -8,6 +8,7 @@ import type { TranslationKey } from '../i18n/en';
 import { getExtras, newLocalId, removeCodeQuestion, saveExtras, upsertCodeQuestion, type ExamExtras, type QuestionMethod } from '../local/examExtras';
 import type { Exam, Question, QuestionRequest, QuestionType } from '../types/api';
 import { emptyCodeQuestion, type CodeQuestion } from '../types/code';
+import { totalKnownMarks } from '../utils/marks';
 import { CodeQuestionForm } from './CodeQuestionForm';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Alert, EmptyState, Spinner } from './Feedback';
@@ -84,7 +85,7 @@ export function QuestionsPanel({ exam, onExamStale }: QuestionsPanelProps) {
 
   const items = questions.data?.items ?? [];
   const codeQuestions = extras.codeQuestions;
-  const totalMarks = items.reduce((sum, question) => sum + question.marks, 0) + codeQuestions.reduce((sum, question) => sum + question.marks, 0);
+  const { total: totalMarks, missing: missingMarks } = totalKnownMarks([...items, ...codeQuestions]);
   const questionCount = items.length + codeQuestions.length;
 
   const chooseMethod = (chosen: QuestionMethod) => {
@@ -121,6 +122,7 @@ export function QuestionsPanel({ exam, onExamStale }: QuestionsPanelProps) {
                 count: questionCount === 1 ? t('questions.countOne', { n: 1 }) : t('questions.countMany', { n: formatNumber(questionCount) }),
                 marks: formatNumber(totalMarks, twoDecimals),
               })}
+              {missingMarks > 0 && ` · ${t('questions.missingMarks', { n: formatNumber(missingMarks) })}`}
             </p>
           )}
         </div>
@@ -240,7 +242,9 @@ export function QuestionsPanel({ exam, onExamStale }: QuestionsPanelProps) {
                 {question.type === 'Mcq' && question.options.filter((option) => option.isCorrect).length > 1 && (
                   <span className="muted">{t('questions.multipleAnswers')}</span>
                 )}
-                <span className="question-marks">{t('questions.marks', { marks: formatNumber(question.marks, twoDecimals) })}</span>
+                <span className="question-marks">
+                  {question.marks === null ? t('questions.noMarks') : t('questions.marks', { marks: formatNumber(question.marks, twoDecimals) })}
+                </span>
               </div>
               <p className="question-text" dir="auto">
                 {question.text}

@@ -21,7 +21,7 @@ interface Row {
   id: string;
   label: string;
   kind: 'server' | 'code';
-  marks: number;
+  marks: number | null; // null: not set yet, shown as an empty input
 }
 
 const toRequest = (question: Question, marks: number): QuestionRequest => ({
@@ -48,16 +48,17 @@ export function MarksPlanner({ examId, questions, codeQuestions, totalMarks, onT
     ],
     [questions, codeQuestions],
   );
-  const signature = rows.map((row) => `${row.id}:${row.marks}`).join('|');
+  const entryText = (row: Row) => (row.marks === null ? '' : String(row.marks));
+  const signature = rows.map((row) => `${row.id}:${row.marks ?? ''}`).join('|');
   const [totalText, setTotalText] = useState(totalMarks === null ? '' : String(totalMarks));
-  const [entries, setEntries] = useState<string[]>(rows.map((row) => String(row.marks)));
+  const [entries, setEntries] = useState<string[]>(rows.map(entryText));
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
 
   // The questions changed (added, deleted, reloaded): start again from what is stored.
   useEffect(() => {
-    setEntries(rows.map((row) => String(row.marks)));
+    setEntries(rows.map(entryText));
     setSaved(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature]);

@@ -12,6 +12,7 @@ import { getExtras } from '../local/examExtras';
 import type { Question } from '../types/api';
 import type { CodeQuestion } from '../types/code';
 import { formatDuration } from '../utils/dates';
+import { totalKnownMarks } from '../utils/marks';
 
 type PreviewItem = { kind: 'server'; question: Question } | { kind: 'code'; question: CodeQuestion };
 
@@ -46,6 +47,7 @@ export function ExamPreviewPage() {
     ...questions.data.items.map((question) => ({ kind: 'server' as const, question })),
     ...extras.codeQuestions.map((question) => ({ kind: 'code' as const, question })),
   ];
+  const totalKnown = totalKnownMarks(items.map((item) => item.question));
   const current = items[Math.min(index, items.length - 1)];
   const subject = subjectName(extras.subjectId);
   const answered = (item: PreviewItem) => {
@@ -78,10 +80,8 @@ export function ExamPreviewPage() {
           <div>
             <dt>{t('preview.totalMarks')}</dt>
             <dd>
-              {formatNumber(
-                items.reduce((sum, item) => sum + item.question.marks, 0),
-                twoDecimals,
-              )}
+              {formatNumber(totalKnown.total, twoDecimals)}
+              {totalKnown.missing > 0 && <span className="muted"> · {t('questions.missingMarks', { n: formatNumber(totalKnown.missing) })}</span>}
             </dd>
           </div>
         </dl>
@@ -110,7 +110,9 @@ export function ExamPreviewPage() {
           <section className="card preview-question" aria-labelledby="preview-q-heading">
             <div className="question-head">
               <h2 id="preview-q-heading">{t('preview.questionOf', { n: formatNumber(index + 1), total: formatNumber(items.length) })}</h2>
-              <span className="question-marks">{t('questions.marks', { marks: formatNumber(current.question.marks, twoDecimals) })}</span>
+              <span className="question-marks">
+                {current.question.marks === null ? t('questions.noMarks') : t('questions.marks', { marks: formatNumber(current.question.marks, twoDecimals) })}
+              </span>
             </div>
             <p className="question-text" dir="auto">
               {current.question.text}

@@ -73,7 +73,7 @@ export interface Question {
   examId: string;
   type: QuestionType;
   text: string;
-  marks: number;
+  marks: number | null; // null: not set yet (a Draft question only); never 0
   modelAnswer: string | null;
   position: number;
   options: QuestionOption[];
@@ -91,7 +91,7 @@ export interface QuestionOptionRequest {
 export interface QuestionRequest {
   type: QuestionType;
   text: string;
-  marks: number;
+  marks: number | null;
   modelAnswer: string | null;
   options: QuestionOptionRequest[];
 }

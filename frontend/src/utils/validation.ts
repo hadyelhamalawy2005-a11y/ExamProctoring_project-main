@@ -63,9 +63,10 @@ export function validateExamForm(
 }
 
 // Marks: greater than 0, at most 9999.99, at most two decimal places.
-export function marksMessage(value: string): Msg | null {
+// With allowEmpty (a Draft question), an empty value is valid and means "not set yet" (null).
+export function marksMessage(value: string, allowEmpty = false): Msg | null {
   const trimmed = value.trim();
-  if (!trimmed) return msg('val.marksRequired');
+  if (!trimmed) return allowEmpty ? null : msg('val.marksRequired');
   if (!/^\d+(\.\d+)?$/.test(trimmed)) return msg('val.marksNumber');
   const marks = Number(trimmed);
   if (marks <= 0) return msg('val.marksPositive');
@@ -96,13 +97,13 @@ export interface QuestionDraftValues {
 }
 
 // Keys follow the backend's: text, marks, modelAnswer, options (the group), options[i].text (i from 0).
-export function validateQuestionDraft(values: QuestionDraftValues): FieldErrors {
+export function validateQuestionDraft(values: QuestionDraftValues, allowEmptyMarks = false): FieldErrors {
   const found: FieldErrors = {};
   const trimmed = values.text.trim();
   if (!trimmed) found.text = msg('val.textRequired');
   else if (trimmed.length > LIMITS.questionTextMax) found.text = msg('val.textMax', { max: LIMITS.questionTextMax });
 
-  const marksError = marksMessage(values.marks);
+  const marksError = marksMessage(values.marks, allowEmptyMarks);
   if (marksError) found.marks = marksError;
 
   if (values.modelAnswer.trim().length > LIMITS.modelAnswerMax) {

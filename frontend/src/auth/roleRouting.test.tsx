@@ -33,7 +33,7 @@ describe('role helpers', () => {
   it('follows a remembered address only when it belongs to the role', () => {
     expect(landingFor('Instructor', '/exams/e1')).toBe('/exams/e1');
     expect(landingFor('Instructor', '/admin/accounts')).toBe(homeFor('Instructor'));
-    expect(landingFor('Admin', '/exams')).toBe('/admin/accounts');
+    expect(landingFor('Admin', '/exams')).toBe('/admin');
     expect(landingFor('Student', undefined)).toBe('/student');
     expect(landingFor('Instructor', '//evil.example/exams')).toBe('/instructor'); // never an external address
   });
@@ -45,7 +45,7 @@ describe('after sign-in each role lands on its own dashboard', () => {
     mockApi({
       'POST /api/auth/login': [() => jsonResponse(200, tokenResponse({ role }))],
       [EXAMS]: [emptyExams],
-      [ACCOUNTS]: [emptyAccounts],
+      [ACCOUNTS]: [emptyAccounts, emptyAccounts, emptyAccounts],
     });
     renderApp('/login');
     await user.type(await screen.findByLabelText(en['login.email']), 'someone@example.test');
@@ -55,7 +55,7 @@ describe('after sign-in each role lands on its own dashboard', () => {
 
   it('Admin -> the accounts list', async () => {
     await signInThroughForm('Admin');
-    expect(await screen.findByRole('heading', { name: en['admin.list.title'] })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: en['admin.dash.title'] })).toBeInTheDocument();
   });
 
   it('Instructor -> the home screen, with the real exam counts', async () => {
@@ -152,14 +152,14 @@ describe('sessions', () => {
     signIn('Admin', true);
     mockApi({
       'POST /api/auth/change-password': [() => jsonResponse(200, tokenResponse({ role: 'Admin' }))],
-      [ACCOUNTS]: [emptyAccounts],
+      [ACCOUNTS]: [emptyAccounts, emptyAccounts, emptyAccounts],
     });
     renderApp('/change-password');
     await user.type(await screen.findByLabelText(en['cp.current']), 'Temp0rary!pw');
     await user.type(screen.getByLabelText(en['cp.new'], { exact: true }), 'Br4nd!NewPassw0rd');
     await user.type(screen.getByLabelText(en['cp.repeat']), 'Br4nd!NewPassw0rd');
     await user.click(screen.getByRole('button', { name: en['cp.submit'] }));
-    expect(await screen.findByRole('heading', { name: en['admin.list.title'] })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: en['admin.dash.title'] })).toBeInTheDocument();
   });
 
   it('a refresh token the server rejects ends the session and returns to sign-in', async () => {
@@ -179,8 +179,8 @@ describe('sessions', () => {
 
   it('"/" sends each role home', async () => {
     signIn('Admin');
-    mockApi({ [ACCOUNTS]: [emptyAccounts] });
+    mockApi({ [ACCOUNTS]: [emptyAccounts, emptyAccounts, emptyAccounts] });
     renderApp('/');
-    expect(await screen.findByRole('heading', { name: en['admin.list.title'] })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: en['admin.dash.title'] })).toBeInTheDocument();
   });
 });

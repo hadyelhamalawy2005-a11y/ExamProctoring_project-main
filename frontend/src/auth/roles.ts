@@ -5,7 +5,7 @@ import type { Role } from '../types/api';
 // is accepted as an entry point. The backend enforces the role on every request: this only shapes the interface.
 
 export const ROLE_HOME: Record<Role, string> = {
-  Admin: '/admin/accounts',
+  Admin: '/admin',
   Instructor: '/instructor',
   Student: '/student',
 };

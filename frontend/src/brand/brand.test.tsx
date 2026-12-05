@@ -112,10 +112,10 @@ function setWide(wide: boolean) {
   }));
 }
 
-const ROLE_HOME: Record<Role, string> = { Admin: '/admin/accounts', Instructor: '/instructor', Student: '/student' };
+const ROLE_HOME: Record<Role, string> = { Admin: '/admin', Instructor: '/instructor', Student: '/student' };
 // What each role sees in its navigation (the bottom bar shows the profile as a tab, the sidebar as the person at its foot).
 const ITEMS: Record<Role, string[]> = {
-  Admin: [en['nav.accounts'], en['nav.newInstructor'], en['nav.newStudent']],
+  Admin: [en['nav.home'], en['nav.accounts'], en['nav.newInstructor'], en['nav.newStudent']],
   Instructor: [en['nav.home'], en['nav.exams'], en['nav.import'], en['nav.incidents']],
   Student: [en['nav.home'], en['nav.exams'], en['nav.results']],
 };
@@ -124,7 +124,7 @@ describe('one shell for every role', () => {
   beforeEach(() => {
     chooseLanguage('en');
     mockApi({
-      'GET /api/admin/accounts': [() => jsonResponse(200, { items: [], page: 1, pageSize: 20, totalCount: 0 })],
+      'GET /api/admin/accounts': [() => jsonResponse(200, { items: [], page: 1, pageSize: 20, totalCount: 0 }), () => jsonResponse(200, { items: [], page: 1, pageSize: 20, totalCount: 0 }), () => jsonResponse(200, { items: [], page: 1, pageSize: 20, totalCount: 0 })],
       'GET /api/exams': [() => jsonResponse(200, { items: [], page: 1, pageSize: 1, totalCount: 0 })],
     });
   });

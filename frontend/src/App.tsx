@@ -6,6 +6,7 @@ import { Layout } from './components/Layout';
 import { PageLoader } from './components/Feedback';
 import { AdminLayout, ProfileLayout, StudentLayout } from './components/RoleLayout';
 import { LanguageProvider, useI18n } from './i18n/LanguageContext';
+import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { AdminAccountDetailPage } from './pages/AdminAccountDetailPage';
 import { AdminAccountsPage } from './pages/AdminAccountsPage';
 import { AdminCreateAccountPage } from './pages/AdminCreateAccountPage';
@@ -90,7 +91,7 @@ export function AppRoutes() {
           </RequireRole>
         }
       >
-        <Route index element={<Navigate to="accounts" replace />} />
+        <Route index element={<AdminDashboardPage />} />
         <Route path="accounts" element={<AdminAccountsPage />} />
         <Route path="accounts/:accountId" element={<AdminAccountDetailPage />} />
         <Route path="instructors/new" element={<AdminCreateAccountPage key="Instructor" role="Instructor" />} />

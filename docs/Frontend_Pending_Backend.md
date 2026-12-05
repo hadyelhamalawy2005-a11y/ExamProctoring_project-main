@@ -91,3 +91,39 @@ Backend change needed to activate it:
 Until then the Finished tab is shown but never asks the server for it, and says that the server does not report finished
 exams. When the backend is ready, build the frontend with `VITE_FINISHED_STATUS=true` so the tab sends
 `status=Finished`. The Home page has no Finished card for the same reason.
+
+## 5. Gap analysis against the full Examora scope (audited 2026-12-05)
+
+The backend today has five controllers: `AuthController` (login, refresh, logout, change-password, me, register),
+`AdminAccountsController` (accounts list/detail, create instructor, temporary password, deactivate, reactivate),
+`ExamsController` (instructor exam CRUD, publish, unpublish, cancel), `QuestionsController` and `QuestionImportController`
+(MCQ/Essay questions, Word import). The domain has only users, refresh tokens, exams, questions and options.
+Everything below is therefore **not implemented in the backend**, and the frontend deliberately shows an
+"unavailable" state for it rather than mock data. Each item lists the screen that is waiting.
+
+| Area | Missing backend capability | Screen waiting |
+|---|---|---|
+| Courses | `courses` entity; CRUD, archive, instructor assignment, enrollment and exam counts (Admin); assigned-courses list/detail (Instructor); exams linked to a course (`courseId` on exam create/update) | Admin course management, Instructor assigned courses, exam step "Select course" |
+| Students | `GET /api/admin/students` (list, search, filters, paging, masked national ID), details, `POST /api/admin/students` (see section 1), enrollment of an existing student in a course | Admin student management, course enrollment |
+| Excel import | template download, upload+preview (`POST .../students/import/preview`), confirm, summary, history, error report. Must share the identity/duplicate rules of manual creation (the backend decides identity, never the browser) | Admin course > Import students |
+| Instructor activation | email-link activation (`GET/POST /api/auth/activate` with token: new password; expired/invalid/used token codes) and resend-activation. Today `POST /api/admin/instructors` returns a temporary password instead of emailing a link | Activation page, Instructor management |
+| Password recovery | `POST /api/auth/forgot-password`, `POST /api/auth/reset-password` (no such endpoints; the forgot-password screen explains the admin-issued temporary password) | Forgot / reset password |
+| Admin dashboard | totals of courses, exams, active exams, pending activations, recent imports, recent admin activity (an audit log). Only account totals exist (see below) | Admin dashboard |
+| Student exams | list of exams of the student's enrolled courses with server time and eligibility, exam preparation/consent/system check, attempts (start, answers autosave, submit, status, server-side deadline), terminated/missed states, answer payloads that never include correct answers | Student dashboard, preparation, exam player |
+| Results and grading | per-exam results, auto MCQ scoring, manual Essay/Coding grading with feedback, publish results, student result view (published only) | Instructor results, Student results |
+| Coding questions | a `Code` question type, languages, auto-completion flag (section 2) and storage; today they live in the browser only | Question editor |
+| AI proctoring | session start/status, violation event ingestion, warning policy, termination decision, evidence storage with authorised access, review status | Exam player, Instructor violations |
+| Notifications | list, unread count, mark read / mark all read, deep-link target; no real-time channel exists, so polling would be used | Notification bell |
+
+### Security finding
+
+`POST /api/auth/register` is still `[AllowAnonymous]` in `AuthController` and creates Student accounts. The frontend
+no longer links to or routes to registration, but anyone can still call the API directly. If student accounts must be
+created only by an Admin, this endpoint should be removed or restricted by the backend.
+
+### What the frontend already integrates
+
+Login, refresh, logout, forced password change, profile (`/api/auth/*`); Admin accounts list/detail/deactivate/
+reactivate/temporary password and create instructor; instructor exam CRUD, publish/unpublish/cancel; MCQ/Essay
+questions with nullable marks; Word import; and the Admin dashboard, which shows real totals read from
+`GET /api/admin/accounts` (`totalCount` for each role and for Deactivated accounts).

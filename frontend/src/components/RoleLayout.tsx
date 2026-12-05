@@ -44,6 +44,7 @@ const NAV: Record<Role, NavItem[]> = {
     PROFILE,
   ],
   Admin: [
+    { to: '/admin', label: 'nav.home', icon: 'home', isActive: exactly('/admin') },
     { to: '/admin/accounts', label: 'nav.accounts', icon: 'users', isActive: under('/admin/accounts') },
     { to: '/admin/instructors/new', label: 'nav.newInstructor', shortLabel: 'nav.newInstructorShort', icon: 'userPlus', isActive: exactly('/admin/instructors/new') },
     { to: '/admin/students/new', label: 'nav.newStudent', shortLabel: 'nav.newStudentShort', icon: 'userPlus', isActive: exactly('/admin/students/new') },
@@ -73,6 +74,7 @@ const TITLES: Array<[pattern: string, title: TranslationKey | null]> = [
   ['/student/exams/:examId/system-check', 'title.studentExam'],
   ['/student/attempts/:attemptId', 'title.attempt'],
   ['/student/attempts/:attemptId/result', 'nav.results'],
+  ['/admin', 'admin.dash.title'],
   ['/admin/accounts', 'admin.list.title'],
   ['/admin/accounts/:accountId', 'title.account'],
   ['/admin/instructors/new', 'admin.create.title'],

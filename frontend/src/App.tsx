@@ -96,6 +96,7 @@ export function AppRoutes() {
         <Route path="accounts" element={<AdminAccountsPage />} />
         <Route path="accounts/:accountId" element={<AdminAccountDetailPage />} />
         <Route path="instructors/new" element={<AdminCreateAccountPage key="Instructor" role="Instructor" />} />
+        <Route path="courses" element={<FeatureUnavailablePage feature="adminCourses" />} />
         <Route path="students" element={<AdminStudentsPage />} />
         <Route path="students/new" element={<AdminCreateAccountPage key="Student" role="Student" />} />
       </Route>

@@ -3,7 +3,7 @@ import type { TranslationKey } from '../i18n/en';
 import { EmptyState } from '../components/Feedback';
 import type { IconName } from '../components/Icon';
 
-export type Unavailable = 'incidents' | 'attempts' | 'studentExams' | 'studentResults' | 'studentExam' | 'attempt';
+export type Unavailable = 'incidents' | 'attempts' | 'studentExams' | 'studentResults' | 'studentExam' | 'attempt' | 'adminCourses';
 
 // What each screen would need from the server. These are plain descriptions of missing backend capabilities, not
 // endpoints: none of them exists, so nothing here is called and no data is shown.
@@ -37,6 +37,11 @@ const NEEDS: Record<Unavailable, { icon: IconName; body: TranslationKey; needs: 
     icon: 'assignment',
     body: 'unavailable.attempt',
     needs: ['needs.attempts', 'needs.results'],
+  },
+  adminCourses: {
+    icon: 'assignment',
+    body: 'unavailable.adminCourses',
+    needs: ['needs.courseRecords', 'needs.courseAssignment', 'needs.courseEnrollment'],
   },
 };
 

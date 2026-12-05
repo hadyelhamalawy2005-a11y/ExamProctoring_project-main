@@ -152,3 +152,27 @@ sharing one set of identity and duplicate rules with `POST /api/admin/students` 
 4. `GET /api/admin/students/imports` (history) and `GET /api/admin/students/imports/{importId}/errors` (error report download).
 
 Because the files include National IDs, the backend must validate and store them securely and audit access, as in section 1.
+
+## 6. Admin courses (the backend has no courses at all)
+
+Audited 2026-12-05: there is no course entity, controller, DTO, migration or test in the backend, and no course data in the
+OpenAPI output. `/admin/courses` therefore shows "Not available yet" and the three needs below; it requests nothing, lists
+nothing and offers no create, edit, archive, assign or enrol action. (The "subject" shown on exams is a fixed list kept in the
+browser, `frontend/src/data/subjects.ts`. It is not a course.)
+
+Endpoints the page is waiting for (Admin only unless stated; Problem Details errors as everywhere else):
+
+| Operation | Request | Response / rules |
+|---|---|---|
+| List | `GET /api/admin/courses?search=&status=&academicYear=&semester=&instructorId=&page=&pageSize=` | `{ items: CourseSummary[], page, pageSize, totalCount }` |
+| Detail | `GET /api/admin/courses/{id}` | `CourseSummary` plus the assigned instructor |
+| Create | `POST /api/admin/courses` `{ code, name, academicYear, semester, description?, instructorId? }` | 201 `CourseSummary`; 400 field errors; 409 `duplicate_course` for an existing code in the same year and semester |
+| Edit | `PUT /api/admin/courses/{id}` same body | 200 `CourseSummary`; 404; 409 |
+| Archive / restore | `POST /api/admin/courses/{id}/archive` and `/restore` | 204; 409 `course_status_unchanged`; archiving must not delete exams or enrolments |
+| Assign instructor | `PUT /api/admin/courses/{id}/instructor` `{ instructorId }` (or null to unassign) | 204; 400 when the account is not an active Instructor |
+| Enrolled students | `GET /api/admin/courses/{id}/students?page=&pageSize=`, `POST .../students` `{ studentId }`, `DELETE .../students/{studentId}` | enrolling an existing student must reuse the account and only add the enrolment; 409 `already_enrolled` |
+
+`CourseSummary` = `{ id, code, name, description, academicYear, semester, status: "Active" | "Archived", instructor: { id, fullName } | null, studentCount, examCount, createdAt }`.
+
+An instructor's own list (`GET /api/courses/mine`) and `courseId` on exams (create, update and list filter) are also needed
+before exams can be tied to courses and shown to enrolled students only.

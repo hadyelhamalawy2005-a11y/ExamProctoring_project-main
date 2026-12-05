@@ -28,6 +28,8 @@ const under = (base: string) => (pathname: string) => pathname === base || pathn
 const exactly = (base: string) => (pathname: string) => pathname === base;
 
 const PROFILE: NavItem = { to: '/profile', label: 'nav.profile', icon: 'person', isActive: exactly('/profile') };
+// The Admin bottom bar has six items, so its Profile tab uses a short label. The sidebar leaves Profile out (by identity).
+const ADMIN_PROFILE: NavItem = { ...PROFILE, shortLabel: 'nav.profileShort' };
 
 const NAV: Record<Role, NavItem[]> = {
   Instructor: [
@@ -47,8 +49,9 @@ const NAV: Record<Role, NavItem[]> = {
     { to: '/admin', label: 'nav.home', icon: 'home', isActive: exactly('/admin') },
     { to: '/admin/accounts', label: 'nav.accounts', icon: 'users', isActive: under('/admin/accounts') },
     { to: '/admin/instructors/new', label: 'nav.newInstructor', shortLabel: 'nav.newInstructorShort', icon: 'userPlus', isActive: exactly('/admin/instructors/new') },
+    { to: '/admin/courses', label: 'nav.courses', icon: 'assignment', isActive: under('/admin/courses') },
     { to: '/admin/students', label: 'nav.students', icon: 'users', isActive: under('/admin/students') },
-    PROFILE,
+    ADMIN_PROFILE,
   ],
 };
 
@@ -78,6 +81,7 @@ const TITLES: Array<[pattern: string, title: TranslationKey | null]> = [
   ['/admin/accounts', 'admin.list.title'],
   ['/admin/accounts/:accountId', 'title.account'],
   ['/admin/instructors/new', 'admin.create.title'],
+  ['/admin/courses', 'nav.courses'],
   ['/admin/students', 'nav.students'],
   ['/admin/students/new', 'admin.createStudent.title'],
 ];
@@ -89,7 +93,7 @@ function SidebarNav({ role }: { role: Role }) {
   const { t } = useI18n();
   const { pathname } = useLocation();
   // Profile is reached from the person at the foot of the sidebar, so it is not repeated in the list.
-  const items = NAV[role].filter((item) => item !== PROFILE);
+  const items = NAV[role].filter((item) => item !== PROFILE && item !== ADMIN_PROFILE);
   return (
     <nav className="sidebar-nav" aria-label={t('nav.main')}>
       {items.map((item) => (
@@ -132,7 +136,7 @@ function BottomNav({ role }: { role: Role }) {
   const { t } = useI18n();
   const { pathname } = useLocation();
   return (
-    <nav className="bottom-nav" aria-label={t('nav.main')}>
+    <nav className={`bottom-nav ${NAV[role].length > 5 ? 'bottom-nav-dense' : ''}`} aria-label={t('nav.main')}>
       {NAV[role].map((item) => {
         const active = item.isActive(pathname);
         return (

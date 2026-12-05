@@ -83,7 +83,7 @@ describe('creating a student', () => {
     renderApp('/admin/accounts');
     await screen.findByRole('heading', { name: en['admin.list.title'] });
     const nav = screen.getByRole('navigation', { name: en['nav.main'] });
-    expect(within(nav).getByRole('link', { name: en['nav.newStudentShort'] })).toHaveAttribute('href', '/admin/students/new');
+    expect(within(nav).getByRole('link', { name: en['nav.students'] })).toHaveAttribute('href', '/admin/students');
     expect(within(nav).getByRole('link', { name: en['nav.newInstructorShort'] })).toHaveAttribute('href', '/admin/instructors/new');
   });
 

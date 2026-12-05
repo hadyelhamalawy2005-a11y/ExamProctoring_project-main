@@ -127,3 +127,28 @@ Login, refresh, logout, forced password change, profile (`/api/auth/*`); Admin a
 reactivate/temporary password and create instructor; instructor exam CRUD, publish/unpublish/cancel; MCQ/Essay
 questions with nullable marks; Word import; and the Admin dashboard, which shows real totals read from
 `GET /api/admin/accounts` (`totalCount` for each role and for Deactivated accounts).
+
+### 5.1 Student list: what the backend would need to add for the full Student Management page
+
+The Students page (`/admin/students`) uses `GET /api/admin/accounts?role=Student&status=&page=&pageSize=` and shows name,
+email, status, lockout, must-change-password and last sign-in. The list cannot yet offer:
+
+- **Search** by name, email or ID: add a `search` query parameter to `GET /api/admin/accounts` (or a dedicated students endpoint).
+- **National ID / College ID**, masked (for example the last 4 characters only), and the Admin-only audited access to the
+  document images described in section 1.
+- **Course enrolment** per student (needs the courses entity, section 5).
+
+### 5.2 Excel student import (not in the backend)
+
+The Students page shows the import as unavailable: the button is disabled and no file can be chosen. Proposed contract,
+sharing one set of identity and duplicate rules with `POST /api/admin/students` (the backend decides who is the same student):
+
+1. `GET /api/admin/students/import/template`: the `.xlsx` template with the columns Student Name, Academic ID, National ID (and Email if required).
+2. `POST /api/admin/courses/{courseId}/students/import/preview` (multipart, `.xlsx`, size limit): nothing is saved. Response:
+   `importId`, totals (rows, newStudents, existingStudents, newEnrollments, alreadyEnrolled, invalid, conflicts, duplicates) and per-row
+   status with an error code and message, with National IDs masked.
+3. `POST /api/admin/students/import/{importId}/confirm`: creates only valid rows, reuses existing accounts and creates only the missing
+   enrolments. Response: accountsCreated, accountsReused, enrollmentsCreated, alreadyEnrolled, skipped, failed, and delivery status of any notification.
+4. `GET /api/admin/students/imports` (history) and `GET /api/admin/students/imports/{importId}/errors` (error report download).
+
+Because the files include National IDs, the backend must validate and store them securely and audit access, as in section 1.

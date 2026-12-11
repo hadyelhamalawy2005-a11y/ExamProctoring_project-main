@@ -49,6 +49,15 @@ const RULES: Rule[] = [
   rule('The exam is already cancelled.', 'srv.alreadyCancelled'),
   rule('Question {n} has no text.', 'srv.questionNoText'),
   rule('Question {n} has invalid marks.', 'srv.questionBadMarks'),
+  rule('A subject with this name or code already exists.', 'srv.duplicateSubject'),
+  rule('The subject is archived. Restore it before adding members, exams or imports.', 'srv.subjectArchived'),
+  rule('The subject is already archived.', 'srv.subjectAlreadyArchived'),
+  rule('The subject is already active.', 'srv.subjectAlreadyActive'),
+  rule('The subject has exams and cannot be deleted.', 'srv.subjectInUse'),
+  rule('The subject was not found.', 'srv.subjectNotFound'),
+  rule('The group was not found.', 'srv.groupNotFound'),
+  rule('This instructor is already responsible for the course.', 'srv.alreadyResponsible'),
+  rule('This instructor is responsible for the course. Assign another responsible instructor before removing them.', 'srv.responsibleRequired'),
   rule('Question {n} needs at least 2 options.', 'srv.questionFewOptions'),
   rule('Question {n} has more options than the current maximum of {max}.', 'srv.questionManyOptions'),
   rule('Question {n} needs at least one correct option.', 'srv.questionOneCorrect'),
@@ -124,12 +133,29 @@ const OFFSET_MESSAGE = /^Start time must be a date and time with a time-zone off
 const LRI = '⁦';
 const PDI = '⁩';
 
+// English keeps the server's own text, except for messages the screens word differently on purpose: a question without
+// valid marks (the plain text does not say every question needs marks) and the "subject" messages, which the screens call
+// a course.
+const ENGLISH_REWRITES = new Set<TranslationKey>([
+  'srv.questionBadMarks',
+  'srv.duplicateSubject',
+  'srv.subjectArchived',
+  'srv.subjectAlreadyArchived',
+  'srv.subjectAlreadyActive',
+  'srv.subjectInUse',
+  'srv.subjectNotFound',
+  'srv.alreadyResponsible',
+  'srv.responsibleRequired',
+]);
+
 export function localizeServerMessage(message: string, i18n: Pick<I18n, 't' | 'lang'>): string {
-  // The server's own text is already English. One exception: a question without valid marks blocks publishing, and the
-  // plain "invalid marks" text does not say that every question needs marks, so it is replaced by the fuller one.
   if (i18n.lang === 'en') {
-    const badMarks = /^Question (\d+) has invalid marks\.$/.exec(message);
-    return badMarks ? i18n.t('srv.questionBadMarks', { n: badMarks[1] }) : message;
+    for (const { pattern, key, params } of RULES) {
+      if (!ENGLISH_REWRITES.has(key)) continue;
+      const match = pattern.exec(message);
+      if (match) return i18n.t(key, Object.fromEntries(params.map((name, index) => [name, match[index + 1]])));
+    }
+    return message;
   }
   for (const { pattern, key, params } of RULES) {
     const match = pattern.exec(message);

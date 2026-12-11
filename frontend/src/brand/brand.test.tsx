@@ -5,7 +5,7 @@ import { tokenStore } from '../auth/tokenStore';
 import { Logo, LogoSymbol } from '../components/Logo';
 import { ar } from '../i18n/ar';
 import { en } from '../i18n/en';
-import { jsonResponse, tokenResponse } from '../test/fixtures';
+import { instructorDashboard, jsonResponse, tokenResponse } from '../test/fixtures';
 import { chooseLanguage, mockApi, renderApp } from '../test/helpers';
 import type { Role } from '../types/api';
 
@@ -116,7 +116,7 @@ const ROLE_HOME: Record<Role, string> = { Admin: '/admin', Instructor: '/instruc
 // What each role sees in its navigation (the bottom bar shows the profile as a tab, the sidebar as the person at its foot).
 const ITEMS: Record<Role, string[]> = {
   Admin: [en['nav.home'], en['nav.accounts'], en['nav.newInstructor'], en['nav.courses'], en['nav.students']],
-  Instructor: [en['nav.home'], en['nav.exams'], en['nav.import'], en['nav.incidents']],
+  Instructor: [en['nav.home'], en['nav.exams'], en['nav.courses'], en['nav.import'], en['nav.incidents']],
   Student: [en['nav.home'], en['nav.exams'], en['nav.results']],
 };
 
@@ -126,6 +126,7 @@ describe('one shell for every role', () => {
     mockApi({
       'GET /api/admin/accounts': [() => jsonResponse(200, { items: [], page: 1, pageSize: 20, totalCount: 0 }), () => jsonResponse(200, { items: [], page: 1, pageSize: 20, totalCount: 0 }), () => jsonResponse(200, { items: [], page: 1, pageSize: 20, totalCount: 0 })],
       'GET /api/exams': [() => jsonResponse(200, { items: [], page: 1, pageSize: 1, totalCount: 0 })],
+      'GET /api/instructor/dashboard': [() => jsonResponse(200, instructorDashboard())],
     });
   });
 
@@ -169,7 +170,7 @@ describe('one shell for every role', () => {
     signIn('Instructor');
     renderApp('/instructor');
     const nav = await screen.findByRole('navigation', { name: ar['nav.main'] });
-    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([ar['nav.home'], ar['nav.exams'], ar['nav.import'], ar['nav.incidents']]);
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([ar['nav.home'], ar['nav.exams'], ar['nav.courses'], ar['nav.import'], ar['nav.incidents']]);
     expect(document.documentElement).toHaveAttribute('dir', 'rtl');
   });
 });

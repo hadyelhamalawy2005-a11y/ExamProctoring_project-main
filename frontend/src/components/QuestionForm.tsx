@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { ApiError, describeError } from '../api/errors';
 import { useI18n } from '../i18n/LanguageContext';
 import { resolveMsg, serverFieldMsgs } from '../i18n/serverMessages';
-import type { Question, QuestionRequest, QuestionType } from '../types/api';
+import type { Question, QuestionRequest, TextQuestionType } from '../types/api';
 import { focusFirstInvalid } from '../utils/focus';
 import { LIMITS, validateQuestionDraft, type FieldErrors } from '../utils/validation';
 import { Alert } from './Feedback';
@@ -16,7 +16,7 @@ interface OptionDraft {
 
 interface QuestionFormProps {
   question?: Question; // edit mode when present
-  lockedType?: QuestionType; // a new question whose type was already chosen: the type field is not shown again
+  lockedType?: TextQuestionType; // a new question whose type was already chosen: the type field is not shown again
   onSubmit(request: QuestionRequest): Promise<void>;
   onCancel(): void;
 }
@@ -29,7 +29,7 @@ export function QuestionForm({ question, lockedType, onSubmit, onCancel }: Quest
   const nextKey = useRef(0);
   const newOption = (text = '', isCorrect = false): OptionDraft => ({ key: nextKey.current++, text, isCorrect });
 
-  const [type, setType] = useState<QuestionType>(question?.type ?? lockedType ?? 'Mcq');
+  const [type, setType] = useState<TextQuestionType>(question?.type === 'Essay' ? 'Essay' : (lockedType ?? 'Mcq'));
   const [text, setText] = useState(question?.text ?? '');
   const [marks, setMarks] = useState(question ? (question.marks === null ? '' : question.marks.toFixed(2)) : '1');
   const [modelAnswer, setModelAnswer] = useState(question?.modelAnswer ?? '');
@@ -96,7 +96,7 @@ export function QuestionForm({ question, lockedType, onSubmit, onCancel }: Quest
             <select
               id={`${idPrefix}-type`}
               value={type}
-              onChange={(event) => setType(event.target.value as QuestionType)}
+              onChange={(event) => setType(event.target.value as TextQuestionType)}
               aria-invalid={Boolean(errors.type)}
               aria-describedby={describedBy(`${idPrefix}-type`, errors.type)}
             >

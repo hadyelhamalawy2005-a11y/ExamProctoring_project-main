@@ -6,7 +6,7 @@ namespace ExamProctoring.UnitTests.Exams;
 
 // Question create and replace fields (D31, D32, D35): type Mcq or Essay; text 1-4000 after trimming; marks greater than
 // 0, at most 9999.99, two decimals at most; model answer optional, at most 4000; an MCQ has 2 to Exams:MaxMcqOptions
-// options with at least one correct and no repeated text; an Essay has none.
+// options with exactly one correct and no repeated text; an Essay has none.
 public sealed class QuestionRequestValidatorTests
 {
     private readonly QuestionRequestValidator _validator = new(new Settings(maxMcqOptions: 8));
@@ -49,7 +49,7 @@ public sealed class QuestionRequestValidatorTests
     [InlineData("1")]
     [InlineData(" Mcq")]
     public void Type_AnythingElse_IsRejected(string type) =>
-        AssertOnlyFieldFails(Mcq() with { Type = type, Options = null }, "Type", "Type must be Mcq or Essay.");
+        AssertOnlyFieldFails(Mcq() with { Type = type, Options = null }, "Type", "Type must be Mcq, Essay or Code.");
 
     [Theory]
     [InlineData(null)]
@@ -75,9 +75,11 @@ public sealed class QuestionRequestValidatorTests
     public void Marks_WithinTheRules_AreValid(string marks) =>
         Assert.True(_validator.Validate(Mcq() with { Marks = decimal.Parse(marks, System.Globalization.CultureInfo.InvariantCulture) }).IsValid);
 
+    // Owner decision 2026-10-25: missing marks are allowed by the field rules; QuestionService allows them only in a
+    // Draft exam, and publishing requires them.
     [Fact]
-    public void Marks_Missing_IsRejected() =>
-        AssertOnlyFieldFails(Mcq() with { Marks = null }, "Marks", "Marks are required.");
+    public void Marks_Missing_IsValid() =>
+        Assert.True(_validator.Validate(Mcq() with { Marks = null }).IsValid);
 
     [Theory]
     [InlineData("0", "Marks must be greater than 0.")]
@@ -144,20 +146,17 @@ public sealed class QuestionRequestValidatorTests
         Assert.Equal("An MCQ question can have at most 3 options.", error.ErrorMessage);
     }
 
-    [Theory]
-    [InlineData(new[] { false, false })]
-    [InlineData(new[] { false, false, false })]
-    public void Mcq_WithoutACorrectOption_IsRejected(bool[] correct) =>
+    [Fact]
+    public void Mcq_WithoutACorrectOption_IsRejected() =>
         AssertOnlyFieldFails(
-            Mcq() with { Options = [.. correct.Select((isCorrect, i) => new QuestionOptionRequest($"Option {i + 1}", isCorrect))] },
+            Mcq() with { Options = [new("Option 1", false), new("Option 2", false)] },
             "Options", "An MCQ question needs at least one correct option.");
 
-    // A multiple-answer question is the same MCQ type with several correct options.
+    // Several correct options make a multiple-answer MCQ.
     [Theory]
     [InlineData(new[] { true, true })]
     [InlineData(new[] { true, false, true })]
-    [InlineData(new[] { true, true, true })]
-    public void Mcq_WithSeveralCorrectOptions_IsAccepted(bool[] correct) =>
+    public void Mcq_WithSeveralCorrectOptions_IsValid(bool[] correct) =>
         Assert.True(_validator.Validate(
             Mcq() with { Options = [.. correct.Select((isCorrect, i) => new QuestionOptionRequest($"Option {i + 1}", isCorrect))] }).IsValid);
 

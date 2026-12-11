@@ -5,7 +5,7 @@ import { tokenStore } from '../auth/tokenStore';
 import { ar } from '../i18n/ar';
 import { en } from '../i18n/en';
 import { getExtras } from '../local/examExtras';
-import { exam, jsonResponse, tokenResponse } from '../test/fixtures';
+import { exam, instructorDashboard, jsonResponse, tokenResponse } from '../test/fixtures';
 import { chooseLanguage, mockApi, renderApp } from '../test/helpers';
 import type { Role } from '../types/api';
 
@@ -19,42 +19,34 @@ const signIn = (role: Role) => tokenStore.setFromTokenResponse(tokenResponse({ r
 beforeEach(() => chooseLanguage('en'));
 
 describe('instructor Home', () => {
-  it('shows the welcome card and the real exam totals per status', async () => {
+  const DASHBOARD = 'GET /api/instructor/dashboard';
+
+  it('shows the welcome card and the exam totals of the dashboard endpoint, in one request', async () => {
     signIn('Instructor');
-    const fetchMock = mockApi({ [EXAMS]: [list(2), list(5), list(1)] });
+    const fetchMock = mockApi({ [DASHBOARD]: [() => jsonResponse(200, instructorDashboard({ exams: { draft: 2, published: 5, finished: 4, cancelled: 1, total: 12 } }))] });
     renderApp('/instructor');
     expect(await screen.findByRole('heading', { name: 'Welcome, Test Instructor' })).toBeInTheDocument();
     expect(await screen.findByTestId('count-Draft')).toHaveTextContent('Draft: 2');
     expect(screen.getByTestId('count-Published')).toHaveTextContent('Published: 5');
+    expect(screen.getByTestId('count-Finished')).toHaveTextContent('Finished: 4');
     expect(screen.getByTestId('count-Cancelled')).toHaveTextContent('Cancelled: 1');
-    const urls = fetchMock.mock.calls.map(([url]) => String(url));
-    expect(urls).toEqual(
-      expect.arrayContaining(['/api/exams?page=1&pageSize=1&status=Draft', '/api/exams?page=1&pageSize=1&status=Published', '/api/exams?page=1&pageSize=1&status=Cancelled']),
-    );
-  });
-
-  it('says attempts and incidents are not available instead of showing zeros', async () => {
-    signIn('Instructor');
-    mockApi({ [EXAMS]: [list(0)] });
-    renderApp('/instructor');
-    expect(await screen.findByText(en['home.attemptsUnavailable'])).toBeInTheDocument();
-    expect(screen.getByText(en['home.incidentsUnavailable'])).toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(['/api/instructor/dashboard']);
   });
 
   it('a failed load is an error with retry, not zeros', async () => {
     signIn('Instructor');
-    mockApi({ [EXAMS]: [() => jsonResponse(500, { status: 500 })] });
+    mockApi({ [DASHBOARD]: [() => jsonResponse(500, { status: 500 })] });
     renderApp('/instructor');
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.queryByTestId('count-Draft')).not.toBeInTheDocument();
   });
 
-  it('has the role’s five tabs, and Create exam goes to the method screen', async () => {
+  it('has the role’s six tabs, and Create exam goes to the method screen', async () => {
     signIn('Instructor');
-    mockApi({ [EXAMS]: [list(0)] });
+    mockApi({ [DASHBOARD]: [() => jsonResponse(200, instructorDashboard())] });
     renderApp('/instructor');
     const nav = await screen.findByRole('navigation', { name: en['nav.main'] });
-    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Exams', 'Import', 'Incidents', 'Profile']);
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Exams', 'Courses', 'Import', 'Incidents', 'Profile']);
     expect(screen.getByRole('link', { name: en['list.createExam'] })).toHaveAttribute('href', '/exams/new/method');
   });
 

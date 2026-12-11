@@ -23,6 +23,8 @@ export function roleForPath(path: string): Role | null {
     underPrefix(pathname, '/instructor') ||
     underPrefix(pathname, '/exams') ||
     underPrefix(pathname, '/import') ||
+    underPrefix(pathname, '/courses') ||
+    underPrefix(pathname, '/groups') ||
     underPrefix(pathname, '/incidents')
   ) {
     return 'Instructor';

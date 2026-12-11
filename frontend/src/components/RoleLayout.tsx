@@ -28,16 +28,17 @@ const under = (base: string) => (pathname: string) => pathname === base || pathn
 const exactly = (base: string) => (pathname: string) => pathname === base;
 
 const PROFILE: NavItem = { to: '/profile', label: 'nav.profile', icon: 'person', isActive: exactly('/profile') };
-// The Admin bottom bar has six items, so its Profile tab uses a short label. The sidebar leaves Profile out (by identity).
-const ADMIN_PROFILE: NavItem = { ...PROFILE, shortLabel: 'nav.profileShort' };
+// The Admin and Instructor bottom bars have six items, so their Profile tab uses a short label. The sidebar leaves Profile out (by identity).
+const SHORT_PROFILE: NavItem = { ...PROFILE, shortLabel: 'nav.profileShort' };
 
 const NAV: Record<Role, NavItem[]> = {
   Instructor: [
     { to: '/instructor', label: 'nav.home', icon: 'home', isActive: exactly('/instructor') },
     { to: '/exams', label: 'nav.exams', icon: 'examSheet', isActive: (p) => under('/exams')(p) },
+    { to: '/courses', label: 'nav.courses', icon: 'users', isActive: (p) => under('/courses')(p) || under('/groups')(p) },
     { to: '/import', label: 'nav.import', shortLabel: 'nav.importShort', icon: 'upload', isActive: exactly('/import') },
     { to: '/incidents', label: 'nav.incidents', icon: 'flag', isActive: under('/incidents') },
-    PROFILE,
+    SHORT_PROFILE,
   ],
   Student: [
     { to: '/student', label: 'nav.home', icon: 'home', isActive: exactly('/student') },
@@ -49,15 +50,18 @@ const NAV: Record<Role, NavItem[]> = {
     { to: '/admin', label: 'nav.home', icon: 'home', isActive: exactly('/admin') },
     { to: '/admin/accounts', label: 'nav.accounts', icon: 'users', isActive: under('/admin/accounts') },
     { to: '/admin/instructors/new', label: 'nav.newInstructor', shortLabel: 'nav.newInstructorShort', icon: 'userPlus', isActive: exactly('/admin/instructors/new') },
-    { to: '/admin/courses', label: 'nav.courses', icon: 'assignment', isActive: under('/admin/courses') },
+    { to: '/admin/courses', label: 'nav.courses', icon: 'assignment', isActive: (p) => under('/admin/courses')(p) || under('/admin/groups')(p) },
     { to: '/admin/students', label: 'nav.students', icon: 'users', isActive: under('/admin/students') },
-    ADMIN_PROFILE,
+    SHORT_PROFILE,
   ],
 };
 
 // Screen title per route. null = the home screens, which show the logo instead of a title.
 const TITLES: Array<[pattern: string, title: TranslationKey | null]> = [
   ['/instructor', null],
+  ['/courses', 'nav.courses'],
+  ['/courses/:subjectId', 'title.course'],
+  ['/groups/:groupId', 'title.group'],
   ['/exams', 'list.title'],
   ['/exams/new/method', 'title.newExam'],
   ['/exams/:examId/attempts', 'title.attempts'],
@@ -82,6 +86,8 @@ const TITLES: Array<[pattern: string, title: TranslationKey | null]> = [
   ['/admin/accounts/:accountId', 'title.account'],
   ['/admin/instructors/new', 'admin.create.title'],
   ['/admin/courses', 'nav.courses'],
+  ['/admin/courses/:subjectId', 'title.course'],
+  ['/admin/groups/:groupId', 'title.group'],
   ['/admin/students', 'nav.students'],
   ['/admin/students/new', 'admin.createStudent.title'],
 ];
@@ -93,7 +99,7 @@ function SidebarNav({ role }: { role: Role }) {
   const { t } = useI18n();
   const { pathname } = useLocation();
   // Profile is reached from the person at the foot of the sidebar, so it is not repeated in the list.
-  const items = NAV[role].filter((item) => item !== PROFILE && item !== ADMIN_PROFILE);
+  const items = NAV[role].filter((item) => item !== PROFILE && item !== SHORT_PROFILE);
   return (
     <nav className="sidebar-nav" aria-label={t('nav.main')}>
       {items.map((item) => (

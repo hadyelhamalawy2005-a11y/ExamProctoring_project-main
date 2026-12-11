@@ -14,7 +14,7 @@ describe('code question editor in Arabic', () => {
   beforeEach(() => chooseLanguage('ar'));
 
   it('keeps programming-language names left to right, so C++ is not shown as ++C', () => {
-    renderWithProviders(<CodeQuestionForm question={emptyCodeQuestion('cq1')} onSubmit={() => undefined} onCancel={() => undefined} />);
+    renderWithProviders(<CodeQuestionForm question={emptyCodeQuestion('cq1')} onSubmit={() => Promise.resolve()} onCancel={() => undefined} />);
     const checkbox = screen.getByRole('checkbox', { name: 'C++' });
     const name = within(checkbox.closest('label')!).getByText('C++');
     expect(name.tagName).toBe('BDI');

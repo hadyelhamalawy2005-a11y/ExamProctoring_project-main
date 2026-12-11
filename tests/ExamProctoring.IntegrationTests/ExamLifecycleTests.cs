@@ -23,6 +23,9 @@ public sealed class ExamLifecycleTests(ApiFactory factory)
     private static readonly string[] ExamFields =
     [
         "id", "title", "description", "startsAt", "durationMinutes", "endsAt", "status", "phase", "warningLimit", "publishedAt",
+        // Exam settings (additive fields).
+        "subjectId", "plannedTotalMarks", "instructions", "passMarkPercent", "randomizeQuestions", "randomizeOptions",
+        "allowBackNavigation", "assignSubjectStudents", "accessMode", "requireIdentityVerification", "creationMethod", "resultsPublishedAt",
     ];
 
     private static readonly string[] Actions = ["publish", "unpublish", "cancel"];
@@ -89,6 +92,38 @@ public sealed class ExamLifecycleTests(ApiFactory factory)
             await AssertRefusedAsync(await ActAsync("publish", exam.Id.ToString(), token), ErrorCodes.ExamNotPublishable, "The start time has passed.");
 
         await AssertUnchangedAsync(exam);
+    }
+
+    [Fact]
+    public async Task IdentityVerification_CanOnlyBeRequired_AndPublished_WhileTheFaceServiceIsConfigured()
+    {
+        var (instructor, token) = await InstructorAsync();
+        var exam = await InsertExamAsync(instructor.Id);
+        await InsertQuestionAsync(exam.Id, 1);
+        // The settings replace the course too, so it is sent again (publishing needs it, Phase 12).
+        var settings = new { requireIdentityVerification = true, allowBackNavigation = true, subjectId = exam.SubjectId };
+
+        factory.Faces.Enabled = true;
+        try
+        {
+            var updated = await SendAsync(HttpMethod.Put, $"/api/exams/{exam.Id}/settings", token, JsonContent.Create(settings));
+            Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+            Assert.True((await JsonAsync(updated)).RootElement.GetProperty("requireIdentityVerification").GetBoolean());
+            Assert.True((await StoredExamAsync(exam.Id))!.RequireIdentityVerification);
+
+            // Turned off on the server afterwards: an exam nobody could start is not published.
+            factory.Faces.Enabled = false;
+            await AssertRefusedAsync(await ActAsync("publish", exam.Id.ToString(), token), ErrorCodes.ExamNotPublishable,
+                "The exam requires identity verification, but face verification is not configured on this server.");
+            Assert.Equal(ExamStatus.Draft, (await StoredExamAsync(exam.Id))!.Status);
+
+            factory.Faces.Enabled = true;
+            Assert.Equal(HttpStatusCode.OK, (await ActAsync("publish", exam.Id.ToString(), token)).StatusCode);
+        }
+        finally
+        {
+            factory.Faces.Enabled = false;
+        }
     }
 
     [Fact]
@@ -489,6 +524,8 @@ public sealed class ExamLifecycleTests(ApiFactory factory)
 
     private async Task<(ApplicationUser User, string AccessToken)> InstructorAsync()
     {
+        // Seeded exams are open to all active students; publishing needs at least one.
+        await _api.CreateUserAsync(RoleNames.Student);
         var user = await _api.CreateUserAsync(RoleNames.Instructor);
         return (user, (await _api.LoginAsync(user)).AccessToken);
     }
@@ -513,8 +550,12 @@ public sealed class ExamLifecycleTests(ApiFactory factory)
     private static async Task<JsonDocument> JsonAsync(HttpResponseMessage response) =>
         JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
 
+    // Phase 12 (TL-E): the exam is in a course taught by the instructor, with one active student enrolled, so it can be
+    // published (a published exam goes to the students enrolled in its course).
     private async Task<Exam> InsertExamAsync(Guid instructorId, Action<Exam>? change = null)
     {
+        var student = await _api.CreateUserAsync(RoleNames.Student);
+        var course = await CourseSeeding.SeedCourseAsync(factory, instructorId, student.Id);
         var exam = new Exam
         {
             Id = Guid.NewGuid(),
@@ -523,6 +564,8 @@ public sealed class ExamLifecycleTests(ApiFactory factory)
             StartsAt = InADay(),
             DurationMinutes = 60,
             WarningLimit = 20,
+            SubjectId = course,
+            AccessMode = ExamAccessMode.CourseEnrollment,
         };
         change?.Invoke(exam);
         await SaveAsync(db => db.Exams.Add(exam));

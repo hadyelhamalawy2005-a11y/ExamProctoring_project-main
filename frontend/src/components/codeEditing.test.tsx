@@ -47,7 +47,7 @@ describe('validateCodeQuestion', () => {
 });
 
 describe('questions saved by an earlier version', () => {
-  it('are read into the current shape: the old autocomplete flag is kept, starter code, tab sizes and evaluation are dropped', () => {
+  it('are read into the current shape: the old autocomplete flag is kept, starter code, tab sizes, editor modes and evaluation are dropped', () => {
     const legacy = {
       id: 'old',
       text: 'Old question',
@@ -64,8 +64,10 @@ describe('questions saved by an earlier version', () => {
     } as unknown as Parameters<typeof normalizeCodeQuestion>[0];
     const migrated = normalizeCodeQuestion(legacy);
     expect(migrated.autoCompletionEnabled).toBe(false);
+    expect(migrated.starterCode).toBeNull(); // the old manual starter code is not carried over
+    expect(migrated.tests).toEqual([]);
     expect(Object.keys(migrated).sort()).toEqual(
-      ['autoCompletionEnabled', 'defaultLanguage', 'id', 'languages', 'marks', 'text'].sort(),
+      ['autoCompletionEnabled', 'defaultLanguage', 'id', 'languages', 'marks', 'modelAnswer', 'starterCode', 'tests', 'text', 'timeLimitSeconds'].sort(),
     );
   });
 });
@@ -148,9 +150,11 @@ describe('CodeQuestionForm (what the teacher configures)', () => {
     return onSubmit;
   }
 
-  it('says it is saved in this browser only and that nothing is run', () => {
+  it('no longer says the question is kept in this browser, and offers the tests editor', () => {
     setup();
-    expect(screen.getByText(/kept in this browser only/i)).toBeInTheDocument();
+    expect(screen.queryByText(/browser only/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Tests' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add a test' })).toBeInTheDocument();
   });
 
   it('has no evaluation, starter code input, editor mode, editor settings or tab size controls', () => {
@@ -197,7 +201,7 @@ describe('CodeQuestionForm (what the teacher configures)', () => {
     });
     expect(saved).not.toHaveProperty('editorModes');
     expect(saved).not.toHaveProperty('defaultMode');
-    expect(saved).not.toHaveProperty('starterCode');
+    expect(saved.starterCode).toBeNull(); // no starter code field: a new question has none
     expect(saved).not.toHaveProperty('evaluation');
     expect(saved).not.toHaveProperty('tabSizes');
   });

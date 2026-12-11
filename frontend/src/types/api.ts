@@ -59,7 +59,28 @@ export interface ExamRequest {
 
 // ---- Questions (Application/Exams/QuestionRequest.cs, QuestionResponse.cs) ----
 
-export type QuestionType = 'Mcq' | 'Essay';
+// Code questions live on the backend like the others (QuestionRequest / QuestionResponse). TextQuestionType is what the
+// text-based form and the Word import handle.
+export type QuestionType = 'Mcq' | 'Essay' | 'Code';
+export type TextQuestionType = 'Mcq' | 'Essay';
+
+// CodeTestCaseResponse (instructor only: hidden tests included). The ids and positions are the server's; a request never sends them.
+export interface CodeTestCase {
+  id: string;
+  input: string;
+  expectedOutput: string;
+  isHidden: boolean;
+  weight: number;
+  position: number;
+}
+
+// CodeTestCaseRequest: a missing isHidden means hidden and a missing weight means 1 on the server; the form always sends both.
+export interface CodeTestCaseRequest {
+  input: string;
+  expectedOutput: string;
+  isHidden: boolean;
+  weight: number;
+}
 
 export interface QuestionOption {
   id: string;
@@ -77,6 +98,15 @@ export interface Question {
   modelAnswer: string | null;
   position: number;
   options: QuestionOption[];
+  // true for an MCQ with more than one correct option
+  allowsMultipleAnswers?: boolean;
+  // Code questions only; null (or absent) for Mcq and Essay. languages are the ids c, cpp, java, python, javascript.
+  languages?: string[] | null;
+  defaultLanguage?: string | null;
+  autoCompletionEnabled?: boolean | null;
+  starterCode?: string | null;
+  timeLimitSeconds?: number | null;
+  testCases?: CodeTestCase[] | null;
 }
 
 export interface QuestionList {
@@ -94,6 +124,14 @@ export interface QuestionRequest {
   marks: number | null;
   modelAnswer: string | null;
   options: QuestionOptionRequest[];
+  // Code questions only. An update replaces all of them, so an edit must send back what the server stored (starter code,
+  // time limit, every test), not only what the form shows.
+  languages?: string[];
+  defaultLanguage?: string;
+  autoCompletionEnabled?: boolean;
+  starterCode?: string | null;
+  timeLimitSeconds?: number | null;
+  testCases?: CodeTestCaseRequest[];
 }
 
 // ---- Word import (Application/Exams/Import/QuestionImportModels.cs) ----
@@ -119,7 +157,7 @@ export interface ImportedOption {
 export interface ImportedQuestion {
   number: number;
   line: number;
-  type: QuestionType;
+  type: TextQuestionType;
   text: string;
   marks: number;
   marksDefaulted: boolean;
@@ -185,6 +223,7 @@ export interface AccountPage {
 // GET /api/admin/accounts?role=&status=&page=&pageSize= (every value optional; pageSize 1-100, default 20)
 export interface AccountListParams {
   role?: ManagedRole;
+  search?: string; // part of the name or email, or an exact id (at most 200 characters)
   status?: AccountStatus;
   page?: number;
   pageSize?: number;
@@ -210,4 +249,158 @@ export interface CreateInstructorResponse {
 export interface TemporaryPasswordResponse {
   temporaryPassword: string;
   temporaryPasswordExpiresAt: string;
+}
+
+// ---- Subjects ("courses") and groups: AcademicsController / AcademicDtos.cs. Ids are GUID strings. ----
+
+export type SubjectStatus = 'Active' | 'Archived';
+
+// PersonResponse
+export interface Person {
+  id: string;
+  fullName: string;
+  email: string;
+}
+
+// SubjectSummaryResponse. responsibleInstructorId is null until one is set.
+export interface SubjectSummary {
+  id: string;
+  name: string;
+  code: string | null;
+  description: string | null;
+  instructorCount: number;
+  studentCount: number;
+  createdAt: string;
+  academicYear: string | null;
+  semester: string | null;
+  status: SubjectStatus;
+  updatedAt: string;
+  archivedAt: string | null;
+  responsibleInstructorId: string | null;
+}
+
+// SubjectDetailResponse (the instructors and students are the complete lists, not paged).
+export interface SubjectDetail {
+  id: string;
+  name: string;
+  code: string | null;
+  description: string | null;
+  createdAt: string;
+  instructors: Person[];
+  students: Person[];
+  academicYear: string | null;
+  semester: string | null;
+  status: SubjectStatus;
+  updatedAt: string;
+  archivedAt: string | null;
+  responsibleInstructor: Person | null;
+}
+
+// SubjectRequest. On an update a field left out keeps its value and an empty string clears it.
+export interface SubjectRequest {
+  name: string;
+  code: string;
+  description: string;
+  academicYear: string;
+  semester: string;
+}
+
+export interface SubjectListParams {
+  search?: string;
+  status?: SubjectStatus;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface GroupListParams {
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface GroupSummary {
+  id: string;
+  name: string;
+  subjectId: string | null;
+  subjectName: string | null;
+  instructorCount: number;
+  studentCount: number;
+  createdAt: string;
+}
+
+export interface GroupDetail {
+  id: string;
+  name: string;
+  subjectId: string | null;
+  subjectName: string | null;
+  createdAt: string;
+  instructors: Person[];
+  students: Person[];
+}
+
+export interface GroupRequest {
+  name: string;
+  subjectId: string | null;
+}
+
+// MembersResult: ids that were already members are skipped, not an error.
+export interface MembersResult {
+  added: number;
+  alreadyAssigned: number;
+}
+
+// PageResponse<T>
+export interface PageResponse<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+}
+
+// ---- Instructor: DashboardController.cs / DashboardService.cs, and SubjectOptionResponse ----
+
+// Exams by the status clients see: Published = not yet ended, Finished = published and ended.
+export interface ExamStatusCounts {
+  draft: number;
+  published: number;
+  finished: number;
+  cancelled: number;
+  total: number;
+}
+
+// DashboardExam: one of the instructor's next published exams. status and phase are the server's words.
+export interface DashboardExam {
+  id: string;
+  title: string;
+  subjectName: string | null;
+  startsAt: string;
+  endsAt: string;
+  durationMinutes: number;
+  status: string;
+  phase: ExamPhase;
+}
+
+// InstructorDashboardResponse (GET /api/instructor/dashboard)
+export interface InstructorDashboard {
+  exams: ExamStatusCounts;
+  examsOpenNow: number;
+  nextExams: DashboardExam[];
+  attemptsInProgress: number;
+  attemptsToGrade: number;
+  answersToGrade: number;
+  examsAwaitingRelease: number;
+  examsReadyToRelease: number;
+  pendingIncidents: number;
+  unreadNotifications: number;
+  serverNow: string;
+}
+
+// SubjectOptionResponse (GET /api/subjects): isResponsible is true for the course the instructor is responsible for,
+// false where they are a co-instructor.
+export interface SubjectOption {
+  id: string;
+  name: string;
+  code: string | null;
+  status: SubjectStatus;
+  isResponsible: boolean | null;
 }

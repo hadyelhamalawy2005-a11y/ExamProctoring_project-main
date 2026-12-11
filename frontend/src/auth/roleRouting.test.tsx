@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { en } from '../i18n/en';
 import { ar } from '../i18n/ar';
-import { jsonResponse, problem, tokenResponse } from '../test/fixtures';
+import { instructorDashboard, jsonResponse, problem, tokenResponse } from '../test/fixtures';
 import { chooseLanguage, mockApi, renderApp } from '../test/helpers';
 import type { Role } from '../types/api';
 import { homeFor, landingFor, roleForPath } from './roles';
@@ -45,6 +45,7 @@ describe('after sign-in each role lands on its own dashboard', () => {
     mockApi({
       'POST /api/auth/login': [() => jsonResponse(200, tokenResponse({ role }))],
       [EXAMS]: [emptyExams],
+      'GET /api/instructor/dashboard': [() => jsonResponse(200, instructorDashboard({ exams: { draft: 3, published: 0, finished: 0, cancelled: 0, total: 3 } }))],
       [ACCOUNTS]: [emptyAccounts, emptyAccounts, emptyAccounts],
     });
     renderApp('/login');
@@ -58,10 +59,10 @@ describe('after sign-in each role lands on its own dashboard', () => {
     expect(await screen.findByRole('heading', { name: en['admin.dash.title'] })).toBeInTheDocument();
   });
 
-  it('Instructor -> the home screen, with the real exam counts', async () => {
+  it('Instructor -> the home screen, with the real dashboard counts', async () => {
     await signInThroughForm('Instructor');
     expect(await screen.findByRole('heading', { name: 'Welcome, Test Instructor' })).toBeInTheDocument();
-    expect(await screen.findByTestId('count-Draft')).toHaveTextContent('Draft: 0');
+    expect(await screen.findByTestId('count-Draft')).toHaveTextContent('Draft: 3');
   });
 
   it('Student -> the student dashboard, which says exams are not available yet', async () => {

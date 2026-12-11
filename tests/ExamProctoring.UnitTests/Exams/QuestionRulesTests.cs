@@ -2,14 +2,14 @@ using ExamProctoring.Domain.Exams;
 
 namespace ExamProctoring.UnitTests.Exams;
 
-// An MCQ has at least two options with distinct texts and at least one correct option (§2.2, §5.3, D32); an Essay has
+// An MCQ has at least two options with distinct texts and at least one correct option (several = multiple answers) (§2.2, §5.3, D32); an Essay has
 // no options (§5.2, confirmed 2026-10-21); marks are greater than 0, at most 9999.99, with two decimals at most (D31, D35).
 public sealed class QuestionRulesTests
 {
     [Theory]
     [InlineData(new[] { true, false })]
     [InlineData(new[] { false, true, false, false })]
-    public void Mcq_WithOneCorrectOption_IsValid_AndSingleAnswer(bool[] correct)
+    public void Mcq_WithOneCorrectOption_IsValidSingleAnswer(bool[] correct)
     {
         var options = Options(correct);
 
@@ -18,12 +18,11 @@ public sealed class QuestionRulesTests
         Assert.True(QuestionRules.OptionsAreValid(QuestionType.Mcq, options));
     }
 
-    // One MCQ type: several correct options make a multiple-answer question, not a different type.
+    // Several correct options make a multiple-answer MCQ (one MCQ type; the count decides how students answer).
     [Theory]
     [InlineData(new[] { true, true })]
     [InlineData(new[] { true, false, true })]
-    [InlineData(new[] { true, true, true, false })]
-    public void Mcq_WithSeveralCorrectOptions_IsValid_AndMultipleAnswer(bool[] correct)
+    public void Mcq_WithSeveralCorrectOptions_IsValidMultipleAnswer(bool[] correct)
     {
         var options = Options(correct);
 

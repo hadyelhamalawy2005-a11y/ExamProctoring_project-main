@@ -2,16 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { describeError } from '../api/errors';
 import { updateQuestion } from '../api/questions';
 import { useI18n } from '../i18n/LanguageContext';
-import { upsertCodeQuestion } from '../local/examExtras';
-import type { Question, QuestionRequest } from '../types/api';
-import type { CodeQuestion } from '../types/code';
+import type { Question } from '../types/api';
+import { questionToRequest } from '../utils/codeQuestion';
 import { distributeMarks, parseMarks, sumMarks, validatePlan, type MarksProblem } from '../utils/marks';
 import { Alert } from './Feedback';
 
 interface MarksPlannerProps {
-  examId: string;
   questions: Question[];
-  codeQuestions: CodeQuestion[];
   totalMarks: number | null;
   onTotalChange(total: number | null): void;
   onSaved(): void; // marks were written: reload the list
@@ -20,33 +17,22 @@ interface MarksPlannerProps {
 interface Row {
   id: string;
   label: string;
-  kind: 'server' | 'code';
+  isCode: boolean;
   marks: number | null; // null: not set yet, shown as an empty input
 }
-
-const toRequest = (question: Question, marks: number): QuestionRequest => ({
-  type: question.type,
-  text: question.text,
-  marks,
-  modelAnswer: question.modelAnswer,
-  options: question.options.map((option) => ({ text: option.text, isCorrect: option.isCorrect })),
-});
 
 const problemKey = (problem: MarksProblem) => `marks.problem.${problem}` as const;
 
 // The teacher sets the exam's total marks first; "Distribute equally" splits it between all questions (decimals
 // allowed, always adding up exactly), and each question can then be adjusted by hand. Saving is refused unless the
 // questions add up to the total. Marks of MCQ and Essay questions are written to the backend one question at a time
-// (PUT /api/questions/{id}); marks of code questions are kept in this browser with the question.
-export function MarksPlanner({ examId, questions, codeQuestions, totalMarks, onTotalChange, onSaved }: MarksPlannerProps) {
+// (PUT /api/questions/{id}), code questions included: their whole code setup is sent again with the new marks.
+export function MarksPlanner({ questions, totalMarks, onTotalChange, onSaved }: MarksPlannerProps) {
   const i18n = useI18n();
   const { t, formatNumber } = i18n;
   const rows = useMemo<Row[]>(
-    () => [
-      ...questions.map((question) => ({ id: question.id, label: `Q${question.position}`, kind: 'server' as const, marks: question.marks })),
-      ...codeQuestions.map((question, index) => ({ id: question.id, label: `Q${questions.length + index + 1}`, kind: 'code' as const, marks: question.marks })),
-    ],
-    [questions, codeQuestions],
+    () => questions.map((question) => ({ id: question.id, label: `Q${question.position}`, isCode: question.type === 'Code', marks: question.marks })),
+    [questions],
   );
   const entryText = (row: Row) => (row.marks === null ? '' : String(row.marks));
   const signature = rows.map((row) => `${row.id}:${row.marks ?? ''}`).join('|');
@@ -91,11 +77,7 @@ export function MarksPlanner({ examId, questions, codeQuestions, totalMarks, onT
       for (let index = 0; index < rows.length; index++) {
         const marks = parseMarks(entries[index])!;
         if (marks === rows[index].marks) continue;
-        if (rows[index].kind === 'server') {
-          await updateQuestion(rows[index].id, toRequest(questions.find((question) => question.id === rows[index].id)!, marks));
-        } else {
-          upsertCodeQuestion(examId, { ...codeQuestions.find((question) => question.id === rows[index].id)!, marks });
-        }
+        await updateQuestion(rows[index].id, questionToRequest(questions.find((question) => question.id === rows[index].id)!, marks));
       }
       setSaved(true);
       onSaved();
@@ -126,7 +108,7 @@ export function MarksPlanner({ examId, questions, codeQuestions, totalMarks, onT
             <li key={row.id}>
               <label htmlFor={`marks-${row.id}`}>
                 {row.label}
-                {row.kind === 'code' && <span className="badge badge-neutral">{t('questions.typeCode')}</span>}
+                {row.isCode && <span className="badge badge-neutral">{t('questions.typeCode')}</span>}
               </label>
               <input
                 id={`marks-${row.id}`}

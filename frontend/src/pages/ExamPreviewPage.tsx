@@ -9,12 +9,9 @@ import { useLoader } from '../hooks/useLoader';
 import { useI18n } from '../i18n/LanguageContext';
 import { subjectName } from '../data/subjects';
 import { getExtras } from '../local/examExtras';
-import type { Question } from '../types/api';
-import type { CodeQuestion } from '../types/code';
 import { formatDuration } from '../utils/dates';
+import { codeQuestionFromServer } from '../utils/codeQuestion';
 import { totalKnownMarks } from '../utils/marks';
-
-type PreviewItem = { kind: 'server'; question: Question } | { kind: 'code'; question: CodeQuestion };
 
 // "View as student": the exam as a student would see it, built from the same data the exam page loads (two GET requests,
 // nothing else). It never creates an attempt, never submits and never writes anything: answers typed here live in this
@@ -43,16 +40,15 @@ export function ExamPreviewPage() {
     );
   }
 
-  const items: PreviewItem[] = [
-    ...questions.data.items.map((question) => ({ kind: 'server' as const, question })),
-    ...extras.codeQuestions.map((question) => ({ kind: 'code' as const, question })),
-  ];
-  const totalKnown = totalKnownMarks(items.map((item) => item.question));
+  // Every question comes from the server, code questions included. Only what a student sees is used below: the options
+  // without the answer key, and for code the languages and the editor (never the tests, hidden or not).
+  const items = questions.data.items;
+  const totalKnown = totalKnownMarks(items);
   const current = items[Math.min(index, items.length - 1)];
   const subject = subjectName(extras.subjectId);
-  const answered = (item: PreviewItem) => {
-    if (item.kind === 'code') return Boolean(code[item.question.id]?.trim());
-    return item.question.type === 'Mcq' ? (choices[item.question.id]?.length ?? 0) > 0 : Boolean(essays[item.question.id]?.trim());
+  const answered = (question: (typeof items)[number]) => {
+    if (question.type === 'Code') return Boolean(code[question.id]?.trim());
+    return question.type === 'Mcq' ? (choices[question.id]?.length ?? 0) > 0 : Boolean(essays[question.id]?.trim());
   };
 
   return (
@@ -94,11 +90,11 @@ export function ExamPreviewPage() {
       ) : (
         <div className="preview-layout">
           <nav className="preview-palette" aria-label={t('preview.palette')}>
-            {items.map((item, at) => (
+            {items.map((question, at) => (
               <button
-                key={item.question.id}
+                key={question.id}
                 type="button"
-                className={`palette-button ${at === index ? 'palette-current' : ''} ${answered(item) ? 'palette-answered' : ''}`}
+                className={`palette-button ${at === index ? 'palette-current' : ''} ${answered(question) ? 'palette-answered' : ''}`}
                 aria-current={at === index ? 'step' : undefined}
                 onClick={() => setIndex(at)}
               >
@@ -111,17 +107,17 @@ export function ExamPreviewPage() {
             <div className="question-head">
               <h2 id="preview-q-heading">{t('preview.questionOf', { n: formatNumber(index + 1), total: formatNumber(items.length) })}</h2>
               <span className="question-marks">
-                {current.question.marks === null ? t('questions.noMarks') : t('questions.marks', { marks: formatNumber(current.question.marks, twoDecimals) })}
+                {current.marks === null ? t('questions.noMarks') : t('questions.marks', { marks: formatNumber(current.marks, twoDecimals) })}
               </span>
             </div>
             <p className="question-text" dir="auto">
-              {current.question.text}
+              {current.text}
             </p>
 
-            {current.kind === 'server' && current.question.type === 'Mcq' && (() => {
+            {current.type === 'Mcq' && (() => {
               // The number of correct options decides how a student answers: one -> pick one (radio buttons), several ->
               // pick all that apply (checkboxes). The answer key itself is never shown.
-              const question = current.question;
+              const question = current;
               const multiple = question.options.filter((option) => option.isCorrect).length > 1;
               const chosen = choices[question.id] ?? [];
               return (
@@ -152,27 +148,27 @@ export function ExamPreviewPage() {
               );
             })()}
 
-            {current.kind === 'server' && current.question.type === 'Essay' && (
+            {current.type === 'Essay' && (
               <div className="field">
                 <label htmlFor="preview-essay">{t('preview.yourAnswer')}</label>
                 <textarea
                   id="preview-essay"
                   dir="auto"
                   rows={8}
-                  value={essays[current.question.id] ?? ''}
-                  onChange={(event) => setEssays({ ...essays, [current.question.id]: event.target.value })}
+                  value={essays[current.id] ?? ''}
+                  onChange={(event) => setEssays({ ...essays, [current.id]: event.target.value })}
                 />
               </div>
             )}
 
-            {current.kind === 'code' && (
+            {current.type === 'Code' && (
               <CodeAnswerPanel
-                key={current.question.id}
+                key={current.id}
                 examId={examId}
-                question={current.question}
-                idPrefix={`preview-${current.question.id}`}
-                value={code[current.question.id] ?? ''}
-                onChange={(value) => setCode((previous) => ({ ...previous, [current.question.id]: value }))}
+                question={codeQuestionFromServer(current)}
+                idPrefix={`preview-${current.id}`}
+                value={code[current.id] ?? ''}
+                onChange={(value) => setCode((previous) => ({ ...previous, [current.id]: value }))}
               />
             )}
 

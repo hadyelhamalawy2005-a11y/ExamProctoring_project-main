@@ -1,7 +1,7 @@
 import { en } from '../i18n/en';
 import { localizeServerMessage } from '../i18n/serverMessages';
 import type { I18n } from '../i18n/translate';
-import type { ImportedQuestion, ImportIssue, QuestionRequest, QuestionType } from '../types/api';
+import type { ImportedQuestion, ImportIssue, QuestionRequest, TextQuestionType } from '../types/api';
 import { validateQuestionDraft, type FieldErrors } from './validation';
 
 // A question from the Word document while the instructor reviews it. The text fields are strings, as in the manual form,
@@ -17,7 +17,7 @@ export interface DraftOption {
 export interface QuestionDraft {
   key: string;
   number: number;
-  type: QuestionType;
+  type: TextQuestionType;
   text: string;
   marks: string;
   marksDefaulted: boolean;

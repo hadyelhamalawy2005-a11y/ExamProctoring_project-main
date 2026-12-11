@@ -103,7 +103,7 @@ Everything below is therefore **not implemented in the backend**, and the fronte
 
 | Area | Missing backend capability | Screen waiting |
 |---|---|---|
-| Courses | `courses` entity; CRUD, archive, instructor assignment, enrollment and exam counts (Admin); assigned-courses list/detail (Instructor); exams linked to a course (`courseId` on exam create/update) | Admin course management, Instructor assigned courses, exam step "Select course" |
+| Courses | Admin CRUD, archive, instructors and students now exist (section 6). Still missing for the frontend: exam counts per course, the Instructor's own course screens, and tying exams to a course in the exam form | Instructor assigned courses, exam step "Select course" |
 | Students | `GET /api/admin/students` (list, search, filters, paging, masked national ID), details, `POST /api/admin/students` (see section 1), enrollment of an existing student in a course | Admin student management, course enrollment |
 | Excel import | template download, upload+preview (`POST .../students/import/preview`), confirm, summary, history, error report. Must share the identity/duplicate rules of manual creation (the backend decides identity, never the browser) | Admin course > Import students |
 | Instructor activation | email-link activation (`GET/POST /api/auth/activate` with token: new password; expired/invalid/used token codes) and resend-activation. Today `POST /api/admin/instructors` returns a temporary password instead of emailing a link | Activation page, Instructor management |
@@ -153,26 +153,52 @@ sharing one set of identity and duplicate rules with `POST /api/admin/students` 
 
 Because the files include National IDs, the backend must validate and store them securely and audit access, as in section 1.
 
-## 6. Admin courses (the backend has no courses at all)
+## 6. Admin courses and groups (integrated)
 
-Audited 2026-12-05: there is no course entity, controller, DTO, migration or test in the backend, and no course data in the
-OpenAPI output. `/admin/courses` therefore shows "Not available yet" and the three needs below; it requests nothing, lists
-nothing and offers no create, edit, archive, assign or enrol action. (The "subject" shown on exams is a fixed list kept in the
-browser, `frontend/src/data/subjects.ts`. It is not a course.)
+The backend now has `AcademicsController` (a "course" on the screens is a "subject" in the API). The Admin screens
+`/admin/courses` (Courses and Groups tabs), `/admin/courses/:id` and `/admin/groups/:id` use these endpoints, all Admin only:
 
-Endpoints the page is waiting for (Admin only unless stated; Problem Details errors as everywhere else):
+- Subjects: `GET /api/admin/subjects?search=&status=&page=&pageSize=`, `GET|PUT|DELETE /api/admin/subjects/{id}`,
+  `POST /api/admin/subjects`, `POST /api/admin/subjects/{id}/archive|restore`.
+- Subject members: `POST /api/admin/subjects/{id}/instructors|students` (body `{ userIds }`),
+  `DELETE /api/admin/subjects/{id}/instructors|students/{userId}`, `PUT /api/admin/subjects/{id}/responsible-instructor`
+  (`{ instructorId, keepFormerAsCoInstructor }`).
+- Groups: `GET|POST /api/admin/groups`, `GET|PUT|DELETE /api/admin/groups/{id}`, and the same member endpoints under
+  `/api/admin/groups/{id}/instructors|students`.
+- Member candidates: `GET /api/admin/accounts?role=&search=` (the existing accounts list).
 
-| Operation | Request | Response / rules |
-|---|---|---|
-| List | `GET /api/admin/courses?search=&status=&academicYear=&semester=&instructorId=&page=&pageSize=` | `{ items: CourseSummary[], page, pageSize, totalCount }` |
-| Detail | `GET /api/admin/courses/{id}` | `CourseSummary` plus the assigned instructor |
-| Create | `POST /api/admin/courses` `{ code, name, academicYear, semester, description?, instructorId? }` | 201 `CourseSummary`; 400 field errors; 409 `duplicate_course` for an existing code in the same year and semester |
-| Edit | `PUT /api/admin/courses/{id}` same body | 200 `CourseSummary`; 404; 409 |
-| Archive / restore | `POST /api/admin/courses/{id}/archive` and `/restore` | 204; 409 `course_status_unchanged`; archiving must not delete exams or enrolments |
-| Assign instructor | `PUT /api/admin/courses/{id}/instructor` `{ instructorId }` (or null to unassign) | 204; 400 when the account is not an active Instructor |
-| Enrolled students | `GET /api/admin/courses/{id}/students?page=&pageSize=`, `POST .../students` `{ studentId }`, `DELETE .../students/{studentId}` | enrolling an existing student must reuse the account and only add the enrolment; 409 `already_enrolled` |
+Not integrated, because of what the API does or does not offer:
 
-`CourseSummary` = `{ id, code, name, description, academicYear, semester, status: "Active" | "Archived", instructor: { id, fullName } | null, studentCount, examCount, createdAt }`.
+- The subject list returns `responsibleInstructorId` but no name; the responsible instructor's name is only shown on the
+  detail screen (`responsibleInstructor`). A name in the list item would let the list show it.
+- The subject detail returns every instructor and student in one response, unpaged. A very large course will make that
+  response (and the page) large; a paged `GET /api/admin/subjects/{id}/students` for Admins would fix it (the existing
+  `GET /api/subjects/{id}/students` is Instructor only).
+- There is no search or filter inside a course's member lists, and no bulk "remove all".
+- Adding members is one at a time from the account search, although the API accepts up to 500 ids. A bulk picker
+  (or the Excel import, section 5.2) would use that.
+- The groups list has no status filter and the group list item has no subject status.
+- Deleting a course with exams is refused (`subject_in_use`); the screen offers Archive instead.
+- Enrolment through Excel import, student identity data and the student-facing course screens are covered by the other
+  sections of this document.
 
-An instructor's own list (`GET /api/courses/mine`) and `courseId` on exams (create, update and list filter) are also needed
-before exams can be tied to courses and shown to enrolled students only.
+## 7. Instructor phase 1: dashboard, courses, groups and students (integrated, with gaps)
+
+Integrated (Instructor only; the backend scopes every one of them to the signed-in instructor):
+
+- `GET /api/instructor/dashboard` (home screen; one request replaces the three exam-list counts the page used before).
+- `GET /api/subjects` (the instructor's courses), `GET /api/groups` (the instructor's groups, paged, search by name),
+  `GET /api/groups/{id}`, `GET /api/subjects/{id}/students` (paged, search by name or email; 404 for a course that is
+  not the instructor's), `GET /api/instructor/students` (paged, search by name or email).
+
+Gaps (nothing was invented to cover them):
+
+- `GET /api/subjects` returns only `id, name, code, status, isResponsible`. It is not paged, has no search and there is no
+  instructor-readable subject detail, so the course page cannot show the description, academic year, semester or counts
+  that an Admin sees. An instructor-readable `GET /api/subjects/{id}` (or the same fields on the list) would add them.
+- `GET /api/groups/{id}` returns every instructor and student of the group in one unpaged response, with no search.
+- The instructor's course page has no list of the groups of that course, and no exam count per course.
+- The dashboard's `finished` count exists, but the exam list cannot filter by Finished yet (`VITE_FINISHED_STATUS`, section 4),
+  so the Finished card is not a link until it can.
+- Instructors can add and remove group students (`POST|DELETE /api/groups/{id}/students`). The frontend does not offer it
+  yet, because phase 1 is read-only.

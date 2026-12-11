@@ -6,6 +6,9 @@ import { Layout } from './components/Layout';
 import { PageLoader } from './components/Feedback';
 import { AdminLayout, ProfileLayout, StudentLayout } from './components/RoleLayout';
 import { LanguageProvider, useI18n } from './i18n/LanguageContext';
+import { AdminCourseDetailPage } from './pages/AdminCourseDetailPage';
+import { AdminCoursesPage } from './pages/AdminCoursesPage';
+import { AdminGroupDetailPage } from './pages/AdminGroupDetailPage';
 import { AdminStudentsPage } from './pages/AdminStudentsPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { AdminAccountDetailPage } from './pages/AdminAccountDetailPage';
@@ -18,6 +21,9 @@ import { ExamListPage } from './pages/ExamListPage';
 import { ExamMethodPage } from './pages/ExamMethodPage';
 import { FeatureUnavailablePage } from './pages/FeatureUnavailablePage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { InstructorCourseDetailPage } from './pages/InstructorCourseDetailPage';
+import { InstructorCoursesPage } from './pages/InstructorCoursesPage';
+import { InstructorGroupDetailPage } from './pages/InstructorGroupDetailPage';
 import { InstructorHomePage } from './pages/InstructorHomePage';
 import { ExamPreviewPage } from './pages/ExamPreviewPage';
 import { ImportQuestionsPage } from './pages/ImportQuestionsPage';
@@ -71,6 +77,9 @@ export function AppRoutes() {
         }
       >
         <Route path="/instructor" element={<InstructorHomePage />} />
+        <Route path="/courses" element={<InstructorCoursesPage />} />
+        <Route path="/courses/:subjectId" element={<InstructorCourseDetailPage />} />
+        <Route path="/groups/:groupId" element={<InstructorGroupDetailPage />} />
         <Route path="/exams" element={<ExamListPage />} />
         <Route path="/exams/new/method" element={<ExamMethodPage />} />
         <Route path="/exams/new" element={<CreateExamPage />} />
@@ -96,7 +105,9 @@ export function AppRoutes() {
         <Route path="accounts" element={<AdminAccountsPage />} />
         <Route path="accounts/:accountId" element={<AdminAccountDetailPage />} />
         <Route path="instructors/new" element={<AdminCreateAccountPage key="Instructor" role="Instructor" />} />
-        <Route path="courses" element={<FeatureUnavailablePage feature="adminCourses" />} />
+        <Route path="courses" element={<AdminCoursesPage />} />
+        <Route path="courses/:subjectId" element={<AdminCourseDetailPage />} />
+        <Route path="groups/:groupId" element={<AdminGroupDetailPage />} />
         <Route path="students" element={<AdminStudentsPage />} />
         <Route path="students/new" element={<AdminCreateAccountPage key="Student" role="Student" />} />
       </Route>

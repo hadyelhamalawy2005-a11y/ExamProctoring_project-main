@@ -43,7 +43,7 @@ public sealed class QuestionImportTests(ApiFactory factory)
         var exam = await InsertExamAsync(instructor.Id);
         var before = await QuestionCountAsync();
 
-        var response = await PreviewAsync(token, DocxBuilder.Build(ValidDocument));
+        var response = await PreviewAsync(token, SimpleDocxBuilder.Build(ValidDocument));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var json = await JsonAsync(response);
@@ -74,7 +74,7 @@ public sealed class QuestionImportTests(ApiFactory factory)
     public async Task Preview_OfTheRealSampleFile_ReadsAllThirteenQuestions_WithoutErrors()
     {
         var (_, token) = await InstructorAsync();
-        var path = Path.GetFullPath(Path.Combine(SourceDirectory(), "..", "ExamProctoring.UnitTests", "Exams", "Import", "Fixtures",
+        var path = Path.GetFullPath(Path.Combine(SourceDirectory(), "..", "ExamProctoring.UnitTests", "Exams", "WordImport", "Fixtures",
             "Examora_Word_Import_Test_Questions.docx"));
 
         var response = await PreviewAsync(token, await File.ReadAllBytesAsync(path), "Examora_Word_Import_Test_Questions.docx");
@@ -96,7 +96,7 @@ public sealed class QuestionImportTests(ApiFactory factory)
     public async Task Preview_KeepsArabicTextExactly()
     {
         var (_, token) = await InstructorAsync();
-        var document = DocxBuilder.Build(
+        var document = SimpleDocxBuilder.Build(
             ["السؤال 1: ما هي عاصمة فرنسا؟ (Paris)", "أ) باريس", "ب) لندن", "الإجابة الصحيحة: أ", "الدرجة: 3"], rightToLeft: true);
 
         var response = await PreviewAsync(token, document);
@@ -114,7 +114,7 @@ public sealed class QuestionImportTests(ApiFactory factory)
     {
         var (_, token) = await InstructorAsync();
 
-        var response = await PreviewAsync(token, DocxBuilder.Build(["Question 1: Q?", "A) x", "B) y"]));
+        var response = await PreviewAsync(token, SimpleDocxBuilder.Build(["Question 1: Q?", "A) x", "B) y"]));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var json = await JsonAsync(response);
@@ -173,7 +173,7 @@ public sealed class QuestionImportTests(ApiFactory factory)
     public async Task Preview_OfACorruptedDocx_Returns400_NotAServerError()
     {
         var (_, token) = await InstructorAsync();
-        var bytes = DocxBuilder.Build(ValidDocument);
+        var bytes = SimpleDocxBuilder.Build(ValidDocument);
 
         var response = await PreviewAsync(token, bytes[..(bytes.Length / 2)]);
 
@@ -234,7 +234,7 @@ public sealed class QuestionImportTests(ApiFactory factory)
     {
         var (instructor, token) = await InstructorAsync();
         var exam = await InsertExamAsync(instructor.Id);
-        using var preview = await JsonAsync(await PreviewAsync(token, DocxBuilder.Build(ValidDocument)));
+        using var preview = await JsonAsync(await PreviewAsync(token, SimpleDocxBuilder.Build(ValidDocument)));
         var questions = preview.RootElement.GetProperty("questions").EnumerateArray().Select(q => new
         {
             type = q.GetProperty("type").GetString(),
@@ -375,7 +375,7 @@ public sealed class QuestionImportTests(ApiFactory factory)
         new { type = "Essay", text, marks, modelAnswer, options = Array.Empty<object>() };
 
     private Task<HttpResponseMessage> CallAsync(string endpoint, string? accessToken, Guid? examId = null) => endpoint == "preview"
-        ? SendAsync(HttpMethod.Post, PreviewPath, accessToken, UploadContent(DocxBuilder.Build(ValidDocument), "exam.docx"))
+        ? SendAsync(HttpMethod.Post, PreviewPath, accessToken, UploadContent(SimpleDocxBuilder.Build(ValidDocument), "exam.docx"))
         : SendAsync(HttpMethod.Post, ImportPath((examId ?? Guid.NewGuid()).ToString()), accessToken,
             JsonContent.Create(new { questions = new object[] { Essay("Q?", 1m, null) } }));
 

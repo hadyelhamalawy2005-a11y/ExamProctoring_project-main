@@ -9,11 +9,12 @@ import type {
 import { apiRequest } from './client';
 
 // AdminAccountsController (Admin role only). It lists and manages Student and Instructor accounts; Admin accounts are
-// never returned or changed. There is no search parameter. The backend has no endpoint to create a student account yet.
+// never returned or changed. search matches part of the name or email, or an exact account id.
 
 export function listAccounts(params: AccountListParams = {}, signal?: AbortSignal): Promise<AccountPage> {
   const query = new URLSearchParams();
   if (params.role) query.set('role', params.role);
+  if (params.search) query.set('search', params.search);
   if (params.status) query.set('status', params.status);
   if (params.page) query.set('page', String(params.page));
   if (params.pageSize) query.set('pageSize', String(params.pageSize));

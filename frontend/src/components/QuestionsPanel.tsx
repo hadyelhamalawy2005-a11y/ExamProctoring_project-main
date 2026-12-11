@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ApiError, describeError } from '../api/errors';
 import { createQuestion, deleteQuestion, listQuestions, updateQuestion } from '../api/questions';
 import { useLoader } from '../hooks/useLoader';
 import { useI18n } from '../i18n/LanguageContext';
 import type { TranslationKey } from '../i18n/en';
-import { getExtras, newLocalId, removeCodeQuestion, saveExtras, upsertCodeQuestion, type ExamExtras, type QuestionMethod } from '../local/examExtras';
+import { getExtras, legacyCodeQuestions, newLocalId, removeLegacyCodeQuestion, saveExtras, type ExamExtras, type QuestionMethod } from '../local/examExtras';
 import type { Exam, Question, QuestionRequest, QuestionType } from '../types/api';
-import { emptyCodeQuestion, type CodeQuestion } from '../types/code';
+import { CODE_LANGUAGES, emptyCodeQuestion, type CodeQuestion } from '../types/code';
+import { codeQuestionFromServer, codeQuestionToRequest } from '../utils/codeQuestion';
+import { downloadJson } from '../utils/download';
 import { totalKnownMarks } from '../utils/marks';
 import { CodeQuestionForm } from './CodeQuestionForm';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -22,7 +24,7 @@ interface QuestionsPanelProps {
 }
 
 // What the last write produced. Errors are kept as errors (not text) so they follow the active language.
-type NewKind = QuestionType | 'Code';
+type NewKind = QuestionType;
 
 type Outcome = { tone: 'success'; text: TranslationKey } | { tone: 'error'; error: unknown };
 
@@ -37,11 +39,14 @@ export function QuestionsPanel({ exam, onExamStale }: QuestionsPanelProps) {
   const [deleting, setDeleting] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const navigate = useNavigate();
-  // Browser-only settings of this exam (see local/examExtras.ts): how questions are entered, and the code questions.
+  // Browser-only settings of this exam (see local/examExtras.ts): how questions are entered. Code questions are on the server.
   const [extras, setExtras] = useState<ExamExtras>(() => getExtras(exam.id));
+  // Code questions an earlier version kept only in this browser: offered for saving to the exam.
+  const [legacy, setLegacy] = useState<CodeQuestion[]>(() => legacyCodeQuestions(exam.id));
+  const [moving, setMoving] = useState(false);
+  const migrating = useRef(false); // set at once on the first click: a state update comes too late to stop a fast second click
+  const [report, setReport] = useState<{ saved: number; failed: number; left: number } | null>(null);
   const [newKind, setNewKind] = useState<NewKind>('Mcq');
-  const [editingCode, setEditingCode] = useState<CodeQuestion | null>(null);
-  const [codeToDelete, setCodeToDelete] = useState<CodeQuestion | null>(null);
 
   const editable = exam.phase === 'Upcoming' && exam.status !== 'Cancelled';
   const twoDecimals = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
@@ -84,9 +89,8 @@ export function QuestionsPanel({ exam, onExamStale }: QuestionsPanelProps) {
   };
 
   const items = questions.data?.items ?? [];
-  const codeQuestions = extras.codeQuestions;
-  const { total: totalMarks, missing: missingMarks } = totalKnownMarks([...items, ...codeQuestions]);
-  const questionCount = items.length + codeQuestions.length;
+  const { total: totalMarks, missing: missingMarks } = totalKnownMarks(items);
+  const questionCount = items.length;
 
   const chooseMethod = (chosen: QuestionMethod) => {
     setExtras(saveExtras(exam.id, { method: chosen }));
@@ -94,19 +98,65 @@ export function QuestionsPanel({ exam, onExamStale }: QuestionsPanelProps) {
     else setEditing('new');
   };
 
-  const saveCode = (question: CodeQuestion) => {
-    setExtras(upsertCodeQuestion(exam.id, question));
-    setEditingCode(null);
-    setEditing(null);
-    setOutcome({ tone: 'success', text: 'questions.saved' });
+  // Saves the old browser-only code questions to the exam, one after the other. A question is forgotten here only after the
+  // server has accepted it, so a failed or untried one stays in this browser and is offered again; the ones already saved are
+  // never sent again. A 400 means that one question is invalid, so the others are still tried; any other failure (network,
+  // server, exam no longer editable) stops the run, because it would hit every following question the same way.
+  // Limit: if a POST succeeds on the server but its answer never arrives (network cut, tab closed), this page cannot know, the
+  // copy stays, and saving again creates a second question. Only a backend idempotency key or client id can rule that out;
+  // comparing texts would be a guess, so it is not done. The download below keeps a copy of whatever is left.
+  const runMigration = async () => {
+    const pending = legacyCodeQuestions(exam.id); // read again, in case another tab of this browser already moved some
+    let saved = 0;
+    let failed = 0;
+    let left = 0;
+    let firstError: unknown = null;
+    for (let index = 0; index < pending.length; index++) {
+      const question = pending[index];
+      try {
+        await createQuestion(exam.id, codeQuestionToRequest(question));
+        removeLegacyCodeQuestion(exam.id, question.id);
+        saved++;
+      } catch (error) {
+        failed++;
+        firstError ??= error;
+        if (error instanceof ApiError && error.status === 400) continue;
+        if (error instanceof ApiError && (error.status === 409 || error.status === 404)) onExamStale();
+        left = pending.length - index - 1;
+        break;
+      }
+    }
+    setReport(failed > 0 ? { saved, failed, left } : null);
+    setOutcome(failed > 0 ? { tone: 'error', error: firstError } : { tone: 'success', text: 'questions.legacyMoved' });
   };
 
-  const confirmDeleteCode = () => {
-    if (!codeToDelete) return;
-    setExtras(removeCodeQuestion(exam.id, codeToDelete.id));
-    setCodeToDelete(null);
-    setOutcome({ tone: 'success', text: 'questions.deleted' });
+  const moveLegacy = async () => {
+    if (migrating.current) return;
+    migrating.current = true;
+    setMoving(true);
+    setOutcome(null);
+    try {
+      // One migration per exam across the tabs of this browser, where the browser has Web Locks; elsewhere the check above
+      // (this tab) and the fresh read of the stored list are all there is.
+      const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+      if (locks?.request) {
+        await locks.request(`examora-legacy-code-${exam.id}`, { ifAvailable: true }, async (lock) => {
+          if (!lock) setOutcome({ tone: 'success', text: 'questions.legacyBusy' });
+          else await runMigration();
+        });
+      } else {
+        await runMigration();
+      }
+    } finally {
+      migrating.current = false;
+      setMoving(false);
+      setLegacy(legacyCodeQuestions(exam.id));
+      questions.reload();
+    }
   };
+
+  // A copy of what is still only in this browser, for an exam that can no longer take it (or when saving keeps failing).
+  const downloadLegacy = () => downloadJson(`examora-code-questions-${exam.id}.json`, { examId: exam.id, codeQuestions: legacyCodeQuestions(exam.id) });
 
   // The method is chosen once. Until then (and only for an exam with no questions) the choice is offered.
   const method = extras.method ?? (questionCount > 0 ? 'manual' : null);
@@ -204,7 +254,7 @@ export function QuestionsPanel({ exam, onExamStale }: QuestionsPanelProps) {
             ))}
           </div>
           {newKind === 'Code' ? (
-            <CodeQuestionForm question={emptyCodeQuestion(newLocalId())} onSubmit={saveCode} onCancel={() => setEditing(null)} />
+            <CodeQuestionForm key="new-code" question={emptyCodeQuestion(newLocalId())} onSubmit={(question) => save(codeQuestionToRequest(question))} onCancel={() => setEditing(null)} />
           ) : (
             <QuestionForm key={newKind} lockedType={newKind} onSubmit={(request) => save(request)} onCancel={() => setEditing(null)} />
           )}
@@ -227,28 +277,58 @@ export function QuestionsPanel({ exam, onExamStale }: QuestionsPanelProps) {
         </EmptyState>
       )}
 
+      {legacy.length > 0 && (
+        <Alert tone="info">
+          <p>{t('questions.legacyNotice', { n: formatNumber(legacy.length) })}</p>
+          {!editable && <p>{t('questions.legacyLocked')}</p>}
+          {report && (
+            <p>
+              {t('questions.legacyPartial', { saved: formatNumber(report.saved), failed: formatNumber(report.failed), left: formatNumber(report.left) })}
+            </p>
+          )}
+          <div className="button-row">
+            {editable && (
+              <button type="button" className="button button-secondary button-small" disabled={moving} onClick={() => void moveLegacy()}>
+                {moving ? t('common.saving') : report ? t('questions.legacyRetry') : t('questions.legacyMove')}
+              </button>
+            )}
+            <button type="button" className="button button-secondary button-small" onClick={downloadLegacy}>
+              {t('questions.legacyDownload')}
+            </button>
+          </div>
+        </Alert>
+      )}
+
       <ol className="question-list">
         {items.map((question) =>
           editing === question.id ? (
             <li key={question.id} className="question-item question-editor">
               <h3>{t('questions.editHeading', { n: formatNumber(question.position) })}</h3>
-              <QuestionForm question={question} onSubmit={(request) => save(request, question)} onCancel={() => setEditing(null)} />
+              {question.type === 'Code' ? (
+                <CodeQuestionForm question={codeQuestionFromServer(question)} onSubmit={(edited) => save(codeQuestionToRequest(edited), question)} onCancel={() => setEditing(null)} />
+              ) : (
+                <QuestionForm question={question} onSubmit={(request) => save(request, question)} onCancel={() => setEditing(null)} />
+              )}
             </li>
           ) : (
             <li key={question.id} className="question-item">
               <div className="question-head">
                 <span className="question-number">Q{formatNumber(question.position)}</span>
-                <span className="badge badge-neutral">{question.type === 'Mcq' ? t('questions.typeMcq') : t('questions.typeEssay')}</span>
+                <span className="badge badge-neutral">{t(`questions.type${question.type}`)}</span>
                 {question.type === 'Mcq' && question.options.filter((option) => option.isCorrect).length > 1 && (
                   <span className="muted">{t('questions.multipleAnswers')}</span>
                 )}
                 <span className="question-marks">
                   {question.marks === null ? t('questions.noMarks') : t('questions.marks', { marks: formatNumber(question.marks, twoDecimals) })}
                 </span>
+                {question.type === 'Code' && (
+                  <span className="badge badge-neutral">{question.autoCompletionEnabled === false ? t('code.autocompleteOff') : t('code.autocompleteOn')}</span>
+                )}
               </div>
               <p className="question-text" dir="auto">
                 {question.text}
               </p>
+              {question.type === 'Code' && <CodeSummary question={question} />}
               {question.type === 'Mcq' && (
                 <ul className="option-list">
                   {question.options.map((option) => (
@@ -280,48 +360,9 @@ export function QuestionsPanel({ exam, onExamStale }: QuestionsPanelProps) {
         )}
       </ol>
 
-      {codeQuestions.length > 0 && (
-        <div className="code-questions">
-          <h3>{t('questions.codeHeading')}</h3>
-          <p className="muted">{t('code.localNotice')}</p>
-          <ol className="question-list" start={items.length + 1}>
-            {codeQuestions.map((question) =>
-              editingCode?.id === question.id ? (
-                <li key={question.id} className="question-item question-editor">
-                  <CodeQuestionForm question={editingCode} onSubmit={saveCode} onCancel={() => setEditingCode(null)} />
-                </li>
-              ) : (
-                <li key={question.id} className="question-item">
-                  <div className="question-head">
-                    <span className="badge badge-neutral">{t('questions.typeCode')}</span>
-                    <span className="question-marks">{t('questions.marks', { marks: formatNumber(question.marks, twoDecimals) })}</span>
-                    <span className="badge badge-neutral">{question.autoCompletionEnabled ? t('code.autocompleteOn') : t('code.autocompleteOff')}</span>
-                  </div>
-                  <p className="question-text" dir="auto">
-                    {question.text}
-                  </p>
-                  {editable && (
-                    <div className="button-row">
-                      <button type="button" className="button button-secondary button-small" onClick={() => setEditingCode(question)}>
-                        {t('questions.edit')}
-                      </button>
-                      <button type="button" className="button button-danger-outline button-small" onClick={() => setCodeToDelete(question)}>
-                        {t('common.delete')}
-                      </button>
-                    </div>
-                  )}
-                </li>
-              ),
-            )}
-          </ol>
-        </div>
-      )}
-
       {editable && questions.data && questionCount > 0 && (
         <MarksPlanner
-          examId={exam.id}
           questions={items}
-          codeQuestions={codeQuestions}
           totalMarks={extras.totalMarks}
           onTotalChange={(total) => setExtras(saveExtras(exam.id, { totalMarks: total }))}
           onSaved={() => {
@@ -330,17 +371,6 @@ export function QuestionsPanel({ exam, onExamStale }: QuestionsPanelProps) {
           }}
         />
       )}
-
-      <ConfirmDialog
-        open={codeToDelete !== null}
-        title={t('questions.deleteTitle')}
-        confirmLabel={t('common.delete')}
-        tone="danger"
-        onConfirm={confirmDeleteCode}
-        onCancel={() => setCodeToDelete(null)}
-      >
-        <p>{t('questions.deleteCodeBody')}</p>
-      </ConfirmDialog>
 
       <ConfirmDialog
         open={toDelete !== null}
@@ -357,5 +387,17 @@ export function QuestionsPanel({ exam, onExamStale }: QuestionsPanelProps) {
         </p>
       </ConfirmDialog>
     </section>
+  );
+}
+
+// What an instructor sees of a code question in the list: the languages and how many tests it has, how many of them hidden.
+function CodeSummary({ question }: { question: Question }) {
+  const { t, formatNumber } = useI18n();
+  const names = (question.languages ?? []).map((id) => CODE_LANGUAGES.find((language) => language.id === id)?.name ?? id);
+  const tests = question.testCases ?? [];
+  return (
+    <p className="muted code-summary">
+      <bdi dir="ltr">{names.join(', ')}</bdi> · <span>{t('code.testsSummary', { n: formatNumber(tests.length), hidden: formatNumber(tests.filter((test) => test.isHidden).length) })}</span>
+    </p>
   );
 }

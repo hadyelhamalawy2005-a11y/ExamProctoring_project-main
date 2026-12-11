@@ -6,9 +6,8 @@ import { ar } from '../i18n/ar';
 import { en } from '../i18n/en';
 import { saveExtras } from '../local/examExtras';
 import { callsTo, chooseLanguage, mockApi, renderApp } from '../test/helpers';
-import { exam, jsonResponse, problem, tokenResponse } from '../test/fixtures';
+import { codeQuestionFixture, exam, jsonResponse, problem, tokenResponse } from '../test/fixtures';
 import type { Question } from '../types/api';
-import { emptyCodeQuestion } from '../types/code';
 import { totalKnownMarks } from '../utils/marks';
 import { marksMessage } from '../utils/validation';
 
@@ -80,10 +79,9 @@ describe('the questions list with null marks', () => {
   });
 
   it('the student preview shows "No marks yet" and a total of the marks that are set', async () => {
-    saveExtras('e1', { codeQuestions: [{ ...emptyCodeQuestion('c1'), text: 'Write a loop.', marks: 3 }] });
     mockApi({
       [EXAM]: [() => jsonResponse(200, exam())],
-      [QUESTIONS]: [() => jsonResponse(200, { items: [question('q1', 1, null), question('q2', 2, 4)] })],
+      [QUESTIONS]: [() => jsonResponse(200, { items: [question('q1', 1, null), question('q2', 2, 4), codeQuestionFixture({ marks: 3 })] })],
     });
     renderApp('/exams/e1/preview');
     await screen.findByText('Explain 1');

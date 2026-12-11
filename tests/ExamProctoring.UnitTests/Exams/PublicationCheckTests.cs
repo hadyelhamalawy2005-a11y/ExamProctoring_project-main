@@ -32,7 +32,7 @@ public sealed class PublicationCheckTests
     [Fact]
     public void TheFirstProblem_IsTheOneOfTheLowestPosition()
     {
-        var third = Mcq(3, ("A", true), ("B", true));
+        var third = Mcq(3, ("A", false), ("B", false));
         var second = Mcq(2, ("A", false), ("B", false));
 
         Assert.Equal("Question 2 needs at least one correct option.",
@@ -44,6 +44,7 @@ public sealed class PublicationCheckTests
     {
         Assert.Equal("Question 1 needs at least 2 options.", Problem(Mcq(1, ("Only", true))));
         Assert.Equal("Question 1 needs at least one correct option.", Problem(Mcq(1, ("A", false), ("B", false))));
+        Assert.Null(Problem(Mcq(1, ("A", true), ("B", true))));
         Assert.Equal("Question 1 repeats an option text.", Problem(Mcq(1, ("Paris", true), (" paris", false))));
         Assert.Equal("Question 1 has an option without text.", Problem(Mcq(1, ("A", true), ("  ", false))));
         Assert.Equal("Question 1 has an option longer than 1000 characters.", Problem(Mcq(1, ("A", true), (new string('o', 1001), false))));
@@ -54,7 +55,9 @@ public sealed class PublicationCheckTests
 
         Assert.Equal("Question 1 has no text.", Problem(Essay(1, q => q.Text = "  ")));
         Assert.Equal("Question 1 has more than 4000 characters of text.", Problem(Essay(1, q => q.Text = new string('q', 4001))));
+        Assert.Equal("Question 1 has no marks. Add marks before publishing.", Problem(Essay(1, q => q.Marks = null)));
         Assert.Equal("Question 1 has invalid marks.", Problem(Essay(1, q => q.Marks = 0m)));
+        Assert.Equal("Question 1 has invalid marks.", Problem(Essay(1, q => q.Marks = -1m)));
         Assert.Equal("Question 1 has invalid marks.", Problem(Essay(1, q => q.Marks = 1.005m)));
         Assert.Equal("Question 1 has a model answer longer than 4000 characters.", Problem(Essay(1, q => q.ModelAnswer = new string('a', 4001))));
     }

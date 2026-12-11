@@ -4,8 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { tokenStore } from '../auth/tokenStore';
 import { getExtras, saveExtras } from '../local/examExtras';
 import { callsTo, chooseLanguage, mockApi, renderApp } from '../test/helpers';
-import { exam, jsonResponse, tokenResponse } from '../test/fixtures';
-import { emptyCodeQuestion } from '../types/code';
+import { codeQuestionFixture, exam, jsonResponse, tokenResponse } from '../test/fixtures';
 import type { Question } from '../types/api';
 
 // These render the real routes. Questions on the backend are MCQ and Essay; code questions and the exam extras
@@ -108,16 +107,40 @@ describe('question types', () => {
     expect(screen.getByRole('switch', { name: 'Auto-Completion' })).toBeInTheDocument();
   });
 
-  it('saves a code question in this browser and makes NO request to the server for it', async () => {
-    const user = await openNewQuestion();
-    const fetchMock = (await import('vitest')).vi.mocked(fetch);
+  it('stores a new code question on the server (POST), with its tests, and nothing in the browser', async () => {
+    const user = userEvent.setup();
+    saveExtras('e1', { method: 'manual' });
+    const fetchMock = mockApi({
+      [`GET ${EXAM}`]: [() => jsonResponse(200, exam())],
+      [`GET ${QUESTIONS}`]: [() => jsonResponse(200, { items: [] }), () => jsonResponse(200, { items: [codeQuestionFixture({ text: 'Write FizzBuzz.' })] })],
+      [`POST ${QUESTIONS}`]: [() => jsonResponse(201, codeQuestionFixture({ text: 'Write FizzBuzz.' }))],
+    });
+    renderApp('/exams/e1');
+    await user.click(await screen.findByRole('button', { name: 'Add question' }));
     await user.click(within(screen.getByRole('group', { name: 'Type' })).getByRole('button', { name: 'Code' }));
     await user.type(screen.getByLabelText('Question text'), 'Write FizzBuzz.');
+    await user.click(screen.getByRole('button', { name: 'Add a test' }));
+    await user.type(screen.getByLabelText('Input'), '3');
+    await user.type(screen.getByLabelText('Expected output'), '1 2 Fizz');
     await user.click(screen.getByRole('button', { name: 'Save code question' }));
 
-    expect(await screen.findByText('Write FizzBuzz.')).toBeInTheDocument();
-    expect(getExtras('e1').codeQuestions).toHaveLength(1);
-    expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'POST')).toHaveLength(0);
+    expect(await screen.findByText('Question added.')).toBeInTheDocument();
+    const post = callsTo(fetchMock, `POST ${QUESTIONS}`);
+    expect(post).toHaveLength(1);
+    expect(JSON.parse((post[0][1] as RequestInit).body as string)).toEqual({
+      type: 'Code',
+      text: 'Write FizzBuzz.',
+      marks: 1,
+      modelAnswer: null,
+      options: [],
+      languages: ['java', 'cpp', 'python'],
+      defaultLanguage: 'python',
+      autoCompletionEnabled: true,
+      starterCode: null,
+      timeLimitSeconds: null,
+      testCases: [{ input: '3', expectedOutput: '1 2 Fizz', isHidden: true, weight: 1 }],
+    });
+    expect(JSON.stringify({ ...window.localStorage })).not.toContain('FizzBuzz');
   });
 });
 
@@ -180,16 +203,43 @@ describe('marks', () => {
     expect(screen.getByRole('button', { name: 'Save marks' })).toBeDisabled();
   });
 
-  it('includes code questions in the split and keeps their marks in this browser', async () => {
-    saveExtras('e1', { method: 'manual', codeQuestions: [{ ...emptyCodeQuestion('c1'), text: 'Code it', marks: 1 }] });
-    const { fetchMock, user } = await start([mcq('q1', 1, 1)]);
+  it('includes code questions in the split and saves their marks through the API with the whole code setup', async () => {
+    const code = codeQuestionFixture({ id: 'c1', position: 2, marks: 1 });
+    const items = [mcq('q1', 1, 1), code];
+    const fetchMock = mockApi({
+      [`GET ${EXAM}`]: [() => jsonResponse(200, exam())],
+      [`GET ${QUESTIONS}`]: [() => jsonResponse(200, { items })],
+      'PUT /api/questions/q1': [() => jsonResponse(200, items[0])],
+      'PUT /api/questions/c1': [() => jsonResponse(200, code)],
+    });
+    saveExtras('e1', { method: 'manual' });
+    renderApp('/exams/e1');
+    await screen.findByText('Question 1');
+    const user = userEvent.setup();
     await user.clear(screen.getByLabelText('Total marks'));
     await user.type(screen.getByLabelText('Total marks'), '20');
     await user.click(screen.getByRole('button', { name: 'Distribute equally' }));
     await user.click(screen.getByRole('button', { name: 'Save marks' }));
 
-    await waitFor(() => expect(getExtras('e1').codeQuestions[0].marks).toBe(10));
+    await waitFor(() => expect(callsTo(fetchMock, 'PUT /api/questions/c1')).toHaveLength(1));
     expect(callsTo(fetchMock, 'PUT /api/questions/q1')).toHaveLength(1);
+    // The update replaces the whole question: starter code, time limit and every test are sent again, only the marks change.
+    expect(JSON.parse((callsTo(fetchMock, 'PUT /api/questions/c1')[0][1] as RequestInit).body as string)).toEqual({
+      type: 'Code',
+      text: 'Write a loop.',
+      marks: 10,
+      modelAnswer: null,
+      options: [],
+      languages: ['python', 'java'],
+      defaultLanguage: 'python',
+      autoCompletionEnabled: false,
+      starterCode: 'print(1)',
+      timeLimitSeconds: 7,
+      testCases: [
+        { input: '3', expectedOutput: '1 2 Fizz', isHidden: false, weight: 1 },
+        { input: '5', expectedOutput: '1 2 Fizz 4 Buzz', isHidden: true, weight: 2 },
+      ],
+    });
   });
 });
 
@@ -252,13 +302,10 @@ describe('Edit draft', () => {
 
 describe('View as student', () => {
   it('shows what a student sees, never the answers, and writes nothing', async () => {
-    saveExtras('e1', {
-      subjectId: 'programming',
-      codeQuestions: [{ ...emptyCodeQuestion('c1'), text: 'Write a loop.', marks: 4, languages: ['python', 'java'], autoCompletionEnabled: false }],
-    });
+    saveExtras('e1', { subjectId: 'programming' });
     const fetchMock = mockApi({
       [`GET ${EXAM}`]: [() => jsonResponse(200, exam())],
-      [`GET ${QUESTIONS}`]: [() => jsonResponse(200, { items: [mcq('q1', 1, 5), essay('q2', 2, 5)] })],
+      [`GET ${QUESTIONS}`]: [() => jsonResponse(200, { items: [mcq('q1', 1, 5), essay('q2', 2, 5), codeQuestionFixture()] })],
     });
     const user = userEvent.setup();
     renderApp('/exams/e1/preview');
@@ -283,6 +330,8 @@ describe('View as student', () => {
     expect(screen.getByLabelText('Language', { selector: '#preview-c1-language' })).toHaveValue('python');
     expect(screen.getByTestId('autocomplete-state')).toHaveTextContent('Auto-completion: off');
     expect(await screen.findByRole('textbox', { name: 'Code editor' })).toBeInTheDocument();
+    // The tests (hidden or not), the starter code and the model answer are the instructor's: none of it is on the student's screen.
+    for (const secret of ['1 2 Fizz', '1 2 Fizz 4 Buzz', 'print(1)']) expect(screen.queryByText(secret)).not.toBeInTheDocument();
 
     // Submitting is disabled, and only GET requests were ever made.
     expect(screen.getByRole('button', { name: 'Submit exam' })).toBeDisabled();

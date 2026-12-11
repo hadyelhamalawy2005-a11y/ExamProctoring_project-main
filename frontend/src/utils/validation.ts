@@ -1,6 +1,6 @@
 import { msg, resolveMsg, type Msg } from '../i18n/serverMessages';
 import { englishI18n, type I18n } from '../i18n/translate';
-import type { QuestionType } from '../types/api';
+import type { TextQuestionType } from '../types/api';
 import { localInputToApi } from './dates';
 
 // Early checks that mirror the backend validators (ExamRequestValidator, QuestionRequestValidator,
@@ -89,7 +89,7 @@ export function sameOptionText(a: string, b: string): boolean {
 // ---- A question being edited (the manual form and the Word import review share these checks) ----
 
 export interface QuestionDraftValues {
-  type: QuestionType;
+  type: TextQuestionType;
   text: string;
   marks: string;
   modelAnswer: string;

@@ -7,8 +7,6 @@ import { CodeAnswerPanel } from '../components/CodeAnswerPanel';
 import { Alert, EmptyState, Spinner } from '../components/Feedback';
 import { useLoader } from '../hooks/useLoader';
 import { useI18n } from '../i18n/LanguageContext';
-import { subjectName } from '../data/subjects';
-import { getExtras } from '../local/examExtras';
 import { formatDuration } from '../utils/dates';
 import { codeQuestionFromServer } from '../utils/codeQuestion';
 import { totalKnownMarks } from '../utils/marks';
@@ -22,7 +20,6 @@ export function ExamPreviewPage() {
   const { examId = '' } = useParams();
   const exam = useLoader((signal) => getExam(examId, signal), [examId]);
   const questions = useLoader((signal) => listQuestions(examId, signal), [examId]);
-  const [extras] = useState(() => getExtras(examId));
   const [index, setIndex] = useState(0);
   const [choices, setChoices] = useState<Record<string, string[]>>({});
   const [essays, setEssays] = useState<Record<string, string>>({});
@@ -45,7 +42,7 @@ export function ExamPreviewPage() {
   const items = questions.data.items;
   const totalKnown = totalKnownMarks(items);
   const current = items[Math.min(index, items.length - 1)];
-  const subject = subjectName(extras.subjectId);
+  const subject = exam.data.subjectName ?? null;
   const answered = (question: (typeof items)[number]) => {
     if (question.type === 'Code') return Boolean(code[question.id]?.trim());
     return question.type === 'Mcq' ? (choices[question.id]?.length ?? 0) > 0 : Boolean(essays[question.id]?.trim());

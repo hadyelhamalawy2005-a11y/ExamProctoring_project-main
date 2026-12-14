@@ -2581,3 +2581,98 @@ a.stat-card:hover {
 .code-summary {
   margin: 0;
 }
+
+/* ---- Student exam taking and results (added with the staging API integration) ---- */
+
+.card.is-unread {
+  border-color: var(--line-strong);
+  box-shadow: inset 3px 0 0 var(--brand-berry, var(--accent));
+}
+
+.attempt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.attempt-clock {
+  display: grid;
+  gap: 2px;
+  text-align: end;
+  font-family: var(--font-display);
+}
+
+.attempt-clock strong {
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.attempt-clock.is-low strong {
+  color: var(--status-violation);
+}
+
+.attempt-warning {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--status-violation);
+  font-weight: 600;
+}
+
+.question-text {
+  margin: var(--space-3) 0;
+  font-size: 1.0625rem;
+  white-space: pre-wrap;
+}
+
+.option-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.option-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.option-row:has(input:checked) {
+  border-color: var(--line-strong);
+  background: var(--surface-muted, var(--surface));
+}
+
+.essay-input {
+  width: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-family: inherit;
+  font-size: inherit;
+  resize: vertical;
+}
+
+.attempt-nav {
+  justify-content: space-between;
+  margin-top: var(--space-4);
+}
+
+.code-answer {
+  overflow-x: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted, var(--surface));
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+}

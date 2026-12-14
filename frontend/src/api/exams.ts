@@ -1,4 +1,4 @@
-import type { Exam, ExamPage, ExamRequest, ExamStatus } from '../types/api';
+import type { Exam, ExamPage, ExamRequest, ExamSettingsRequest, ExamStatus } from '../types/api';
 import { apiRequest } from './client';
 
 // ExamsController (instructor only; the backend returns only the caller's own exams).
@@ -9,10 +9,9 @@ export interface ExamListParams {
   pageSize: number; // 1-100
 }
 
-// The backend does not know the status "Finished" yet: it rejects it as a filter and never returns it. The frontend
-// only asks for it (and so only offers results for it) when the deployment is built with VITE_FINISHED_STATUS=true,
-// which is for the day the backend ships it. See docs/Frontend_Pending_Backend.md.
-export const finishedStatusSupported = (): boolean => import.meta.env.VITE_FINISHED_STATUS === 'true';
+// The API reports Finished for a published exam that has ended (status is Draft, Published, Cancelled or Finished,
+// computed from the server clock), and accepts it as a list filter. Kept as a function so callers do not change.
+export const finishedStatusSupported = (): boolean => true;
 
 export function listExams(params: ExamListParams, signal?: AbortSignal): Promise<ExamPage> {
   const query = new URLSearchParams({ page: String(params.page), pageSize: String(params.pageSize) });
@@ -43,4 +42,11 @@ export type LifecycleAction = 'publish' | 'unpublish' | 'cancel';
 // POST /api/exams/{id}/publish | /unpublish | /cancel. No body; 200 with the updated exam.
 export function runLifecycleAction(id: string, action: LifecycleAction): Promise<Exam> {
   return apiRequest<Exam>(`/api/exams/${encodeURIComponent(id)}/${action}`, { method: 'POST' });
+}
+
+// PUT /api/exams/{id}/settings: a full replacement. The subject must be a course the instructor teaches; publishing
+// needs one with at least one active enrolled student (409 exam_course_required / exam_audience_required).
+// Missing booleans become false/false/true/false on the server, so every one of them is always sent.
+export function updateExamSettings(id: string, settings: ExamSettingsRequest): Promise<Exam> {
+  return apiRequest<Exam>(`/api/exams/${encodeURIComponent(id)}/settings`, { method: 'PUT', body: settings });
 }

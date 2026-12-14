@@ -1,22 +1,21 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { deactivateAccount, getAccount, issueTemporaryPassword, reactivateAccount } from '../api/admin';
+import { deactivateAccount, getAccount, reactivateAccount, sendActivationEmail, sendPasswordResetEmail, sendStudentActivationEmail } from '../api/admin';
 import { ApiError, describeError } from '../api/errors';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
 import { Alert, Spinner } from '../components/Feedback';
-import { TemporaryPasswordPanel } from '../components/TemporaryPasswordPanel';
 import { useLoader } from '../hooks/useLoader';
 import { useI18n } from '../i18n/LanguageContext';
 import { resolveMsg, type Msg } from '../i18n/serverMessages';
-import type { TemporaryPasswordResponse } from '../types/api';
 import { validateReason } from '../utils/validation';
 import { AccountStatusBadge } from './AdminAccountsPage';
 
-type Action = 'password' | 'deactivate' | 'reactivate';
+type Action = 'reset' | 'activate' | 'deactivate' | 'reactivate';
 
-// GET /api/admin/accounts/{id} with the actions the backend offers: temporary password, deactivate (reason required),
-// reactivate (reason optional). Admins cannot be looked up here, so an administrator can never act on themselves.
+// GET /api/admin/accounts/{id} with the actions the backend offers: email a password reset link (Phase 8 replaced the
+// temporary-password endpoint, which no longer exists), email a new activation link while the account is pending,
+// deactivate (reason required) and reactivate (reason optional). No password is ever shown to an admin.
 export function AdminAccountDetailPage() {
   const i18n = useI18n();
   const { t, formatDateTime } = i18n;
@@ -29,8 +28,6 @@ export function AdminAccountDetailPage() {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  // Held in memory only, until the admin closes the panel or leaves the page.
-  const [issued, setIssued] = useState<TemporaryPasswordResponse | null>(null);
 
   if (account.loading && !account.data) return <Spinner label={t('admin.detail.loading')} />;
 
@@ -59,7 +56,7 @@ export function AdminAccountDetailPage() {
 
   const confirm = async () => {
     if (!action || busy) return;
-    if (action !== 'password') {
+    if (action === 'deactivate' || action === 'reactivate') {
       const problem = validateReason(reason, action === 'deactivate');
       setReasonError(problem);
       if (problem) return;
@@ -67,8 +64,12 @@ export function AdminAccountDetailPage() {
     setBusy(true);
     setFailure(null);
     try {
-      if (action === 'password') {
-        setIssued(await issueTemporaryPassword(data.id));
+      if (action === 'reset') {
+        const sent = await sendPasswordResetEmail(data.id);
+        setNotice(t('admin.resetEmailSent', { date: formatDateTime(sent.linkExpiresAt) }));
+      } else if (action === 'activate') {
+        const sent = data.role === 'Student' ? await sendStudentActivationEmail(data.id) : await sendActivationEmail(data.id);
+        setNotice(t('admin.resetEmailSent', { date: formatDateTime(sent.linkExpiresAt) }));
       } else if (action === 'deactivate') {
         await deactivateAccount(data.id, reason.trim());
         setNotice(t('admin.deactivate.done'));
@@ -137,10 +138,17 @@ export function AdminAccountDetailPage() {
       </section>
 
       <div className="profile-actions">
-        <button type="button" className="button button-secondary button-block" onClick={() => open('password')}>
-          <Icon name="key" size={18} />
-          {t('admin.tp.button')}
-        </button>
+        {data.accountStatus === 'PendingActivation' ? (
+          <button type="button" className="button button-secondary button-block" onClick={() => open('activate')}>
+            <Icon name="mail" size={18} />
+            {t('admin.activationTitle')}
+          </button>
+        ) : (
+          <button type="button" className="button button-secondary button-block" onClick={() => open('reset')}>
+            <Icon name="key" size={18} />
+            {t('admin.resetEmail')}
+          </button>
+        )}
         {data.accountStatus === 'Active' ? (
           <button type="button" className="button button-danger button-block" onClick={() => open('deactivate')}>
             <Icon name="block" size={18} />
@@ -153,17 +161,15 @@ export function AdminAccountDetailPage() {
         )}
       </div>
 
-      {issued && <TemporaryPasswordPanel password={issued.temporaryPassword} expiresAt={issued.temporaryPasswordExpiresAt} onDone={() => setIssued(null)} />}
-
       <ConfirmDialog
-        open={action === 'password'}
-        title={t('admin.tp.confirmTitle')}
-        confirmLabel={t('admin.tp.confirm')}
+        open={action === 'reset' || action === 'activate'}
+        title={action === 'activate' ? t('admin.activationTitle') : t('admin.resetEmailTitle')}
+        confirmLabel={action === 'activate' ? t('admin.activationTitle') : t('admin.resetEmail')}
         busy={busy}
         onConfirm={() => void confirm()}
         onCancel={close}
       >
-        <p>{t('admin.tp.confirmBody')}</p>
+        <p>{action === 'activate' ? t('admin.activationBody') : t('admin.resetEmailBody')}</p>
       </ConfirmDialog>
 
       <ConfirmDialog

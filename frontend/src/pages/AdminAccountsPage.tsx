@@ -10,12 +10,13 @@ import { useI18n } from '../i18n/LanguageContext';
 import type { AccountStatus, ManagedRole } from '../types/api';
 
 const ROLES: ManagedRole[] = ['Student', 'Instructor'];
-const STATUSES: AccountStatus[] = ['Active', 'Deactivated'];
+const STATUSES: AccountStatus[] = ['Active', 'PendingActivation', 'Deactivated'];
 const PAGE_SIZE = 20; // the backend default; the page size is not a user setting here
 
 export function AccountStatusBadge({ status }: { status: AccountStatus }) {
   const { t } = useI18n();
-  return <span className={`badge ${status === 'Active' ? 'badge-published' : 'badge-cancelled'}`}>{t(`account.status.${status}`)}</span>;
+  const tone = status === 'Active' ? 'badge-published' : status === 'PendingActivation' ? 'badge-phase-upcoming' : 'badge-cancelled';
+  return <span className={`badge ${tone}`}>{t(`account.status.${status}`)}</span>;
 }
 
 // GET /api/admin/accounts?role=&status=&page=&pageSize=: Students and Instructors, paged. The backend has no search

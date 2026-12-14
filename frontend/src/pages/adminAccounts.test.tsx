@@ -123,7 +123,7 @@ describe('the accounts list', () => {
     renderApp('/admin/accounts');
     expect(await screen.findByRole('heading', { name: en['admin.list.title'] })).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: en['nav.main'] });
-    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Accounts', 'Instructor', 'Courses', 'Students', 'Profile']);
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Accounts', 'Instructor', 'Courses', 'Students', 'Alerts', 'Profile']);
     expect(within(nav).getByRole('link', { name: en['nav.profile'] })).toHaveAttribute('href', '/profile');
     expect(screen.getByRole('link', { name: en['admin.list.newInstructor'] })).toHaveAttribute('href', '/admin/instructors/new');
     expect(screen.getByRole('link', { name: en['admin.list.newStudent'] })).toHaveAttribute('href', '/admin/students/new');
@@ -136,35 +136,34 @@ describe('creating an instructor', () => {
     fullName: 'New Teacher',
     email: 'new@example.test',
     role: 'Instructor',
-    temporaryPassword: 'Tmp#Secret-123',
-    temporaryPasswordExpiresAt: '2030-01-02T09:00:00+00:00',
+    accountStatus: 'PendingActivation',
+    activationLinkExpiresAt: '2030-01-02T09:00:00+00:00',
+    courseIds: [],
   };
 
-  it('sends exactly fullName and email, then shows the temporary password once', async () => {
+  it('sends fullName, email and course ids, then shows the activation notice', async () => {
     const user = userEvent.setup();
-    const fetchMock = mockApi({ 'POST /api/admin/instructors': [() => jsonResponse(201, created)] });
+    const fetchMock = mockApi({
+      'POST /api/admin/instructors': [() => jsonResponse(201, created)],
+      'GET /api/admin/subjects': [() => jsonResponse(200, { items: [], page: 1, pageSize: 100, totalCount: 0 })],
+    });
     renderApp('/admin/instructors/new');
     await user.type(await screen.findByLabelText(en['reg.fullName']), '  New Teacher ');
     await user.type(screen.getByLabelText(en['reg.email']), 'new@example.test');
     await user.click(screen.getByRole('button', { name: en['admin.create.submit'] }));
 
-    expect(await screen.findByTestId('temp-password')).toHaveTextContent('Tmp#Secret-123');
+    expect(await screen.findByText(en['admin.activationTitle'])).toBeInTheDocument();
     const call = callsTo(fetchMock, 'POST /api/admin/instructors')[0];
-    expect(bodyOf(call)).toEqual({ fullName: 'New Teacher', email: 'new@example.test' });
-    expect(screen.getByText(en['admin.tp.shownOnce'])).toBeInTheDocument();
+    expect(bodyOf(call)).toEqual({ fullName: 'New Teacher', email: 'new@example.test', courseIds: [] });
     expect(screen.getByRole('link', { name: en['admin.create.open'] })).toHaveAttribute('href', '/admin/accounts/i9');
-
-    // Done: the password leaves the page and is not kept anywhere.
-    await user.click(screen.getByRole('button', { name: en['admin.tp.done'] }));
-    expect(screen.queryByText('Tmp#Secret-123')).not.toBeInTheDocument();
-    for (const storage of [window.localStorage, window.sessionStorage]) {
-      expect(JSON.stringify({ ...storage })).not.toContain('Tmp#Secret-123');
-    }
   });
 
   it('validates before sending', async () => {
     const user = userEvent.setup();
-    const fetchMock = mockApi({ 'POST /api/admin/instructors': [() => jsonResponse(201, created)] });
+    const fetchMock = mockApi({
+      'POST /api/admin/instructors': [() => jsonResponse(201, created)],
+      'GET /api/admin/subjects': [() => jsonResponse(200, { items: [], page: 1, pageSize: 100, totalCount: 0 })],
+    });
     renderApp('/admin/instructors/new');
     await user.click(await screen.findByRole('button', { name: en['admin.create.submit'] }));
     expect(screen.getByText(en['val.fullNameRequired'])).toBeInTheDocument();
@@ -173,7 +172,7 @@ describe('creating an instructor', () => {
     await user.type(screen.getByLabelText(en['reg.email']), 'not-an-email');
     await user.click(screen.getByRole('button', { name: en['admin.create.submit'] }));
     expect(screen.getByText(en['val.emailInvalid'])).toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(callsTo(fetchMock, 'POST /api/admin/instructors')).toHaveLength(0);
   });
 
   it('shows the backend’s validation errors on the fields', async () => {
@@ -229,28 +228,26 @@ describe('account details and actions', () => {
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(3);
   });
 
-  it('issues a temporary password after confirmation and shows it once', async () => {
+  it('emails a password reset link after confirmation', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({
       [ONE]: [() => jsonResponse(200, account())],
-      'POST /api/admin/accounts/a1/temporary-password': [() => jsonResponse(200, { temporaryPassword: 'Tmp#Reset-999', temporaryPasswordExpiresAt: '2030-01-02T09:00:00+00:00' })],
+      'POST /api/admin/accounts/a1/password-reset': [() => jsonResponse(202, { message: 'sent', linkExpiresAt: '2030-01-02T09:00:00+00:00' })],
     });
     renderApp('/admin/accounts/a1');
-    await user.click(await screen.findByRole('button', { name: en['admin.tp.button'] }));
-    expect(callsTo(fetchMock, 'POST /api/admin/accounts/a1/temporary-password')).toHaveLength(0); // not before confirming
+    await user.click(await screen.findByRole('button', { name: en['admin.resetEmail'] }));
+    expect(callsTo(fetchMock, 'POST /api/admin/accounts/a1/password-reset')).toHaveLength(0); // not before confirming
     const dialog = screen.getByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: en['admin.tp.confirm'] }));
+    await user.click(within(dialog).getByRole('button', { name: en['admin.resetEmail'] }));
 
-    expect(await screen.findByTestId('temp-password')).toHaveTextContent('Tmp#Reset-999');
-    await user.click(screen.getByRole('button', { name: en['admin.tp.done'] }));
-    expect(screen.queryByText('Tmp#Reset-999')).not.toBeInTheDocument();
+    expect(await screen.findByText(/Reset email sent/)).toBeInTheDocument();
   });
 
   it('cancelling the confirmation does nothing', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({ [ONE]: [() => jsonResponse(200, account())] });
     renderApp('/admin/accounts/a1');
-    await user.click(await screen.findByRole('button', { name: en['admin.tp.button'] }));
+    await user.click(await screen.findByRole('button', { name: en['admin.resetEmail'] }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: en['common.keep'] }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(fetchMock.mock.calls.every(([, init]) => ((init as RequestInit | undefined)?.method ?? 'GET') === 'GET')).toBe(true);

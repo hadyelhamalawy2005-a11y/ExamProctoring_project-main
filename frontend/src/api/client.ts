@@ -2,8 +2,10 @@ import { tokenStore } from '../auth/tokenStore';
 import type { ProblemDetails, TokenResponse } from '../types/api';
 import { ApiError, isTemporaryFailure } from './errors';
 
-// Empty base URL = same origin (the Vite dev server proxies /api to the backend). See .env.example.
-const BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+// The API address comes from .env (VITE_API_BASE_URL), never from the code: staging is
+// https://examora-api.runasp.net. An empty value means "same origin", which is what the optional dev proxy gives.
+// See .env.example for the two supported setups.
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 
 // Refresh a little before the access token expires instead of waiting for a 401.
 const REFRESH_MARGIN_MS = 30_000;
@@ -14,8 +16,10 @@ export interface RequestOptions {
   method?: HttpMethod;
   body?: unknown;
   signal?: AbortSignal;
-  // false for the anonymous endpoints (login, refresh).
+  // false for the anonymous endpoints (login, register, refresh, the reset links).
   auth?: boolean;
+  // 'json' (default) parses the body; 'text' returns it raw, for the CSV report.
+  responseType?: 'json' | 'text';
 }
 
 // Every API call goes through here: JSON in and out, the bearer token, ProblemDetails errors, and one transparent
@@ -56,7 +60,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 let refreshInFlight: Promise<boolean> | null = null;
 
 // Exchanges the stored refresh token for a new token pair. Only one refresh runs at a time: the backend rotates
-// refresh tokens, and presenting an already-used one is treated as reuse and ends the session.
+// refresh tokens, and presenting an already-used one ends the whole session (401 refresh_token_reused).
 // Resolves false (and signs out) when the refresh token is rejected; throws on network errors.
 export function refreshSession(): Promise<boolean> {
   if (!refreshInFlight) {
@@ -87,17 +91,16 @@ async function runRefresh(): Promise<boolean> {
       throw error; // the server could not answer right now; keep the session and let the caller report it
     }
     // The server answered and rejected the refresh token (401 token_invalid / refresh_token_reused, 403 for a
-    // deactivated account or expired temporary password, or an unusable token): the session is over. The sign-in page
-    // then says so. Temporary failures (above) never get here, and a user's own sign-out does not set this reason.
+    // deactivated account, or an unusable token): the session is over. The sign-in page then says so.
     tokenStore.clear('sessionEnded');
     return false;
   }
 }
 
 async function send<T>(path: string, options: RequestOptions): Promise<T> {
-  const { method = 'GET', body, signal, auth = true } = options;
+  const { method = 'GET', body, signal, auth = true, responseType = 'json' } = options;
 
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { Accept: responseType === 'text' ? 'text/plain, */*' : 'application/json' };
   // A FormData (file upload) is sent as it is: the browser sets "multipart/form-data" with the right boundary itself, so
   // Content-Type must not be set here. Everything else is JSON.
   const isForm = body instanceof FormData;
@@ -107,9 +110,11 @@ async function send<T>(path: string, options: RequestOptions): Promise<T> {
 
   let response: Response;
   try {
-    response = await fetch(`${BASE_URL}${path}`, {
+    response = await fetch(`${API_BASE_URL}${path}`, {
       method,
       headers,
+      // No cookies are used: the tokens travel in the Authorization header, so nothing is sent with credentials.
+      credentials: 'omit',
       body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
       signal,
     });
@@ -119,19 +124,28 @@ async function send<T>(path: string, options: RequestOptions): Promise<T> {
 
   if (response.status === 204) return undefined as T;
 
-  let payload: unknown;
-  try {
-    const text = await response.text();
-    payload = text ? JSON.parse(text) : undefined;
-  } catch {
-    if (signal?.aborted) throw new ApiError('aborted', 0);
-    payload = undefined; // not JSON (for example an HTML error page from a proxy)
-  }
+  const text = await response.text();
 
   if (!response.ok) {
-    const problem = typeof payload === 'object' && payload !== null ? (payload as ProblemDetails) : {};
+    // Every error is ProblemDetails (application/problem+json) with a stable code. A non-JSON body (a proxy's HTML
+    // error page, for example) still becomes an ApiError with the HTTP status and no code.
+    let problem: ProblemDetails = {};
+    try {
+      const parsed: unknown = text ? JSON.parse(text) : undefined;
+      if (typeof parsed === 'object' && parsed !== null) problem = parsed as ProblemDetails;
+    } catch {
+      problem = {};
+    }
+    if (signal?.aborted) throw new ApiError('aborted', 0);
     throw new ApiError('http', response.status, problem);
   }
 
-  return payload as T;
+  if (responseType === 'text') return text as T;
+
+  if (!text) return undefined as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new ApiError('http', response.status, { detail: 'The server sent a response that is not JSON.' });
+  }
 }

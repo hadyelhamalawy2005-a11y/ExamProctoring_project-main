@@ -107,8 +107,11 @@ export function LoginPage() {
           <Link className="auth-link" to="/forgot-password">
             {t('login.forgot')}
           </Link>
+          <Link className="auth-link" to="/register">
+            {t('login.registerLink')}
+          </Link>
         </div>
-        <p className="auth-note">{t('login.accountsByAdmin')}</p>
+        <p className="auth-note">{t('login.studentHint')}</p>
       </form>
     </AuthShell>
   );

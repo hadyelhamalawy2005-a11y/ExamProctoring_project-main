@@ -12,12 +12,14 @@ interface CodeAnswerPanelProps {
   value: string;
   onChange(value: string): void;
   idPrefix: string;
+  // The attempt page stores the language with the answer; the editor's own choice is kept for the session either way.
+  onLanguageChange?(language: EditorPreferences['language']): void;
 }
 
 // What a student sees for a code question: a toolbar (language) above the editor. Only the languages the teacher
 // allowed are offered, and the student's choices are kept for the session. Auto-completion is
 // the teacher's decision, so it is shown as a state, not a switch.
-export function CodeAnswerPanel({ examId, question, value, onChange, idPrefix }: CodeAnswerPanelProps) {
+export function CodeAnswerPanel({ examId, question, value, onChange, idPrefix, onLanguageChange }: CodeAnswerPanelProps) {
   const { t } = useI18n();
   const [prefs, setPrefs] = useState<EditorPreferences>(() => {
     const saved = readPreferences(examId, question.id);
@@ -33,6 +35,7 @@ export function CodeAnswerPanel({ examId, question, value, onChange, idPrefix }:
   const changeLanguage = (language: EditorPreferences['language']) => {
     if (language === prefs.language) return;
     setPrefs((previous) => ({ ...previous, language }));
+    onLanguageChange?.(language);
     onChange('');
   };
 

@@ -65,10 +65,11 @@ describe('after sign-in each role lands on its own dashboard', () => {
     expect(await screen.findByTestId('count-Draft')).toHaveTextContent('Draft: 3');
   });
 
-  it('Student -> the student dashboard, which says exams are not available yet', async () => {
+  it('Student -> the student dashboard', async () => {
     await signInThroughForm('Student');
-    expect(await screen.findByText(en['student.body'])).toBeInTheDocument();
-    expect(screen.getByText(en['student.body'])).toBeInTheDocument();
+    // The dashboard is GET /api/student/dashboard; with the mocked call failing, the welcome block still proves the
+    // routing landed on the student home.
+    expect(await screen.findByRole('heading', { name: new RegExp(en['home.welcome'].replace('{name}', '.*')) })).toBeInTheDocument();
   });
 
   it('a remembered address from another role is dropped', async () => {
@@ -78,7 +79,8 @@ describe('after sign-in each role lands on its own dashboard', () => {
     await user.type(await screen.findByLabelText(en['login.email']), 'student@example.test');
     await user.type(screen.getByLabelText(en['login.password']), 'Passw0rd!x');
     await user.click(screen.getByRole('button', { name: en['login.submit'] }));
-    expect(await screen.findByText(en['student.body'])).toBeInTheDocument();
+    // Dropped: the student lands on their own home, not on the remembered administrator page.
+    expect(await screen.findByRole('heading', { name: new RegExp(en['home.welcome'].replace('{name}', '.*')) })).toBeInTheDocument();
   });
 });
 

@@ -2,28 +2,30 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// Development: the React dev server forwards /api calls to the backend (VITE_DEV_PROXY_TARGET), so the browser
-// only talks to its own origin and the backend needs no CORS entry. Production builds call VITE_API_BASE_URL directly.
+// Two ways to reach the API, chosen by .env:
+// - VITE_API_BASE_URL set and VITE_DEV_PROXY_TARGET empty (staging): the browser calls the API directly. CORS on the
+//   server allows http://localhost:5173 only, so the dev server must run on that exact port.
+// - VITE_DEV_PROXY_TARGET set (local backend): the dev server forwards /api, so the browser only talks to its own origin.
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '');
-  // Default: the backend's "http" launch profile (src/ExamProctoring.Api/Properties/launchSettings.json). For the
-  // "https" profile set VITE_DEV_PROXY_TARGET=https://localhost:7046 in .env.local.
-  const proxyTarget = env.VITE_DEV_PROXY_TARGET || 'http://localhost:5168';
+  const proxyTarget = env.VITE_DEV_PROXY_TARGET;
 
   return {
     plugins: [react()],
     server: {
       port: 5173,
       strictPort: true,
-      proxy: {
-        '/api': {
-          target: proxyTarget,
-          changeOrigin: true,
-          // Only matters for an https target. The ASP.NET Core development certificate is trusted by Windows, not by
-          // Node.js, so the local proxy skips the check; the browser still uses the dev server over its own origin.
-          secure: env.VITE_DEV_PROXY_VERIFY_TLS === 'true',
-        },
-      },
+      proxy: proxyTarget
+        ? {
+            '/api': {
+              target: proxyTarget,
+              changeOrigin: true,
+              // The ASP.NET Core development certificate is trusted by Windows, not by Node.js, so the local proxy
+              // skips the check by default; the browser still uses the dev server over its own origin.
+              secure: env.VITE_DEV_PROXY_VERIFY_TLS === 'true',
+            },
+          }
+        : undefined,
     },
     test: {
       environment: 'jsdom',

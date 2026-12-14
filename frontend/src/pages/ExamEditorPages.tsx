@@ -1,15 +1,37 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { createExam, getExam, updateExam } from '../api/exams';
+import { createExam, getExam, updateExam, updateExamSettings } from '../api/exams';
 import { ApiError, describeError } from '../api/errors';
 import { ExamForm } from '../components/ExamForm';
 import { Alert, Spinner } from '../components/Feedback';
 import { useLoader } from '../hooks/useLoader';
 import { useI18n } from '../i18n/LanguageContext';
 import { saveExtras } from '../local/examExtras';
-import type { ExamRequest } from '../types/api';
+import type { Exam, ExamRequest } from '../types/api';
 import { QuestionsPanel } from '../components/QuestionsPanel';
 import type { ExamFormExtras } from '../components/ExamForm';
+
+// The subject and the planned total marks are exam settings (PUT /api/exams/{id}/settings), not part of POST /api/exams.
+// They are written right after the exam itself, and a failure here never loses the exam: the details page shows the
+// settings panel, where the same values can be saved again.
+async function saveFormSettings(exam: Exam, extras: ExamFormExtras): Promise<void> {
+  if (!extras.subjectId && extras.totalMarks === null) return;
+  try {
+    await updateExamSettings(exam.id, {
+      subjectId: extras.subjectId,
+      plannedTotalMarks: extras.totalMarks,
+      instructions: exam.instructions ?? null,
+      passMarkPercent: exam.passMarkPercent ?? null,
+      randomizeQuestions: exam.randomizeQuestions ?? false,
+      randomizeOptions: exam.randomizeOptions ?? false,
+      allowBackNavigation: exam.allowBackNavigation !== false,
+      // Face verification is off on staging and the server refuses this flag while it is (400).
+      requireIdentityVerification: false,
+    });
+  } catch {
+    // Not fatal: the exam exists, and the settings panel on its page can save the same values.
+  }
+}
 
 // POST /api/exams: a new exam always starts as a Draft.
 export function CreateExamPage() {
@@ -24,6 +46,7 @@ export function CreateExamPage() {
         submitLabel={t('editor.create')}
         onSubmit={async (request, extras) => {
           const exam = await createExam(request);
+          await saveFormSettings(exam, extras);
           saveExtras(exam.id, method ? { ...extras, method } : extras);
           if (method === 'word') navigate(`/import?examId=${encodeURIComponent(exam.id)}`, { replace: true });
           else navigate(`/exams/${exam.id}`, { replace: true, state: { notice: 'created' } });
@@ -51,7 +74,8 @@ export function EditExamPage() {
   const save = async (request: ExamRequest, extras: ExamFormExtras) => {
     setRefusal(null);
     try {
-      await updateExam(examId, request);
+      const updated = await updateExam(examId, request);
+      await saveFormSettings(updated, extras);
       saveExtras(examId, extras);
     } catch (error) {
       if (error instanceof ApiError && (error.status === 404 || error.status === 409)) {

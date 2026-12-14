@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { describeError } from '../api/errors';
 import { getExam } from '../api/exams';
 import { ExamActions } from '../components/ExamActions';
+import { ExamSettingsPanel } from '../components/ExamSettingsPanel';
 import { Alert, Spinner } from '../components/Feedback';
 import { QuestionsPanel } from '../components/QuestionsPanel';
 import { PhaseBadge, StatusBadge } from '../components/StatusBadge';
@@ -86,6 +87,10 @@ export function ExamDetailsPage() {
             <dt>{t('details.warningLimit')}</dt>
             <dd>{t('details.warningValue', { n: formatNumber(data.warningLimit) })}</dd>
           </div>
+          <div>
+            <dt>{t('settings.subject')}</dt>
+            <dd>{data.subjectName ?? t('settings.noSubject')}</dd>
+          </div>
         </dl>
 
         <ExamActions
@@ -94,7 +99,19 @@ export function ExamDetailsPage() {
           onDeleted={() => navigate('/exams', { replace: true })}
           onStale={exam.reload}
         />
+
+        {data.status !== 'Draft' && (
+          <Link className="button button-secondary" to={`/exams/${data.id}/attempts`}>
+            {t('grading.title')}
+          </Link>
+        )}
       </section>
+
+      <ExamSettingsPanel
+        exam={data}
+        onSaved={(updated) => exam.setData(updated)}
+        editable={data.phase === 'Upcoming' && data.status !== 'Cancelled' && data.status !== 'Finished'}
+      />
 
       <QuestionsPanel exam={data} onExamStale={exam.reload} />
     </div>

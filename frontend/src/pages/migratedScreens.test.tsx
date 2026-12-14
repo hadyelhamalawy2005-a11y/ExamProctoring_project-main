@@ -41,12 +41,12 @@ describe('instructor Home', () => {
     expect(screen.queryByTestId('count-Draft')).not.toBeInTheDocument();
   });
 
-  it('has the role’s six tabs, and Create exam goes to the method screen', async () => {
+  it('has the role’s tabs, and Create exam goes to the method screen', async () => {
     signIn('Instructor');
     mockApi({ [DASHBOARD]: [() => jsonResponse(200, instructorDashboard())] });
     renderApp('/instructor');
     const nav = await screen.findByRole('navigation', { name: en['nav.main'] });
-    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Exams', 'Courses', 'Import', 'Incidents', 'Profile']);
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Exams', 'Courses', 'Import', 'Incidents', 'Alerts', 'Profile']);
     expect(screen.getByRole('link', { name: en['list.createExam'] })).toHaveAttribute('href', '/exams/new/method');
   });
 
@@ -98,54 +98,5 @@ describe('create exam: the method is chosen once', () => {
     await user.click(screen.getByRole('button', { name: en['editor.create'] }));
     expect(await screen.findByRole('heading', { name: en['import.title'] })).toBeInTheDocument();
     expect(getExtras('new2').method).toBe('word');
-  });
-});
-
-describe('destinations the backend cannot serve yet', () => {
-  const instructor: Array<[string, string]> = [
-    ['/incidents', en['unavailable.incidents']],
-    ['/incidents/i1', en['unavailable.incidents']],
-    ['/exams/e1/attempts', en['unavailable.attempts']],
-  ];
-  it.each(instructor)('instructor %s says what is missing and calls nothing', async (path, body) => {
-    signIn('Instructor');
-    const fetchMock = mockApi({});
-    renderApp(path);
-    expect(await screen.findByText(en['unavailable.title'])).toBeInTheDocument();
-    expect(screen.getByText(body)).toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  const student: Array<[string, string]> = [
-    ['/student/exams', en['unavailable.studentExams']],
-    ['/student/results', en['unavailable.studentResults']],
-    ['/student/exams/e1', en['unavailable.studentExam']],
-    ['/student/exams/e1/consent', en['unavailable.studentExam']],
-    ['/student/exams/e1/system-check', en['unavailable.studentExam']],
-    ['/student/attempts/a1', en['unavailable.attempt']],
-    ['/student/attempts/a1/result', en['unavailable.attempt']],
-  ];
-  it.each(student)('student %s says what is missing and calls nothing', async (path, body) => {
-    signIn('Student');
-    const fetchMock = mockApi({});
-    renderApp(path);
-    expect(await screen.findByText(en['unavailable.title'])).toBeInTheDocument();
-    expect(screen.getByText(body)).toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('the student tabs are Home, Exams, Results and Profile', async () => {
-    signIn('Student');
-    mockApi({});
-    renderApp('/student/results');
-    const nav = await screen.findByRole('navigation', { name: en['nav.main'] });
-    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Exams', 'Results', 'Profile']);
-  });
-
-  it('a student cannot open the instructor’s incident screen', async () => {
-    signIn('Student');
-    mockApi({});
-    renderApp('/incidents');
-    expect(await screen.findByRole('heading', { name: en['access.title'] })).toBeInTheDocument();
   });
 });

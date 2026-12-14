@@ -8,6 +8,7 @@ export function tokenResponse(overrides: { role?: Role; mustChangePassword?: boo
     refreshToken: 'refresh-1',
     refreshTokenExpiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
     mustChangePassword: overrides.mustChangePassword ?? false,
+    usesInitialPassword: false,
     user: { id: 'u1', fullName: 'Test Instructor', email: 'instructor@example.test', role: overrides.role ?? 'Instructor' },
   };
 }

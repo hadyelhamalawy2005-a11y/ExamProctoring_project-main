@@ -1,27 +1,29 @@
-// The one list of subjects the exam form offers. TEMPORARY: the backend has no subject or course endpoint yet.
-// When it does, replace the body of listSubjects() with the API call; every caller already awaits it and only uses
-// { id, name }, so nothing else changes.
+import { listMySubjects } from '../api/instructor';
+
+// The courses the instructor may attach an exam to. GET /api/subjects answers with the courses the signed-in instructor
+// teaches (Admin: all, Student: enrolled), each with isResponsible. The exam's subject is what publishing needs: an
+// exam goes to every active student enrolled in its course (accessMode CourseEnrollment).
 
 export interface Subject {
-  id: string; // stable, stored with the exam
-  name: string; // shown as is: subject names are not translated
+  id: string;
+  name: string;
+  status: 'Active' | 'Archived';
 }
-
-const SUBJECTS: readonly Subject[] = [
-  { id: 'programming', name: 'Programming' },
-  { id: 'data-structures', name: 'Data Structures & Algorithms' },
-  { id: 'databases', name: 'Databases' },
-  { id: 'networks', name: 'Computer Networks' },
-  { id: 'operating-systems', name: 'Operating Systems' },
-  { id: 'software-engineering', name: 'Software Engineering' },
-  { id: 'mathematics', name: 'Mathematics' },
-  { id: 'physics', name: 'Physics' },
-  { id: 'english', name: 'English' },
-];
 
 export async function listSubjects(): Promise<readonly Subject[]> {
-  return SUBJECTS;
+  try {
+    const { items } = await listMySubjects();
+    return items.map((item) => ({
+      id: item.id,
+      name: item.code ? `${item.name} (${item.code})` : item.name,
+      status: item.status,
+    }));
+  } catch {
+    // No course list (the call failed): the form still opens, with no course to choose. The server refuses to publish
+    // an exam without a course and says so, which is better than a made-up list here.
+    return [];
+  }
 }
 
-export const subjectName = (id: string | null | undefined): string | null =>
-  SUBJECTS.find((subject) => subject.id === id)?.name ?? null;
+export const subjectName = (subjects: readonly Subject[], id: string | null | undefined): string | null =>
+  subjects.find((subject) => subject.id === id)?.name ?? null;

@@ -53,18 +53,50 @@ export function validateIdentity(values: IdentityValues): Record<string, Msg> {
   return errors;
 }
 
-// The multipart body for the future endpoint (docs/Frontend_Pending_Backend.md): only complete pairs are included.
-export function identityFormData(fullName: string, email: string, values: IdentityValues): FormData {
+// POST /api/admin/students is multipart/form-data with fullName, academicId, nationalIdNumber (required), the optional
+// national ID photo, the optional College ID pair (student id + photo, together) and an optional course to enroll in.
+// There is no email field: the server builds it as {academicId}@{university domain}.
+export interface NewStudentValues {
+  fullName: string;
+  academicId: string;
+  nationalIdNumber: string;
+  subjectId: string | null;
+  identity: IdentityValues;
+}
+
+export function studentFormData(values: NewStudentValues): FormData {
   const form = new FormData();
-  form.append('fullName', fullName);
-  form.append('email', email);
-  if (values.nationalIdImage) {
-    form.append('nationalIdNumber', values.nationalIdNumber.trim());
-    form.append('nationalIdImage', values.nationalIdImage, values.nationalIdImage.name);
+  form.append('fullName', values.fullName.trim());
+  form.append('academicId', values.academicId.trim());
+  form.append('nationalIdNumber', values.nationalIdNumber.trim());
+  if (values.identity.nationalIdImage) {
+    form.append('nationalIdImage', values.identity.nationalIdImage, values.identity.nationalIdImage.name);
   }
-  if (values.collegeIdImage) {
-    form.append('collegeStudentId', values.collegeStudentId.trim());
-    form.append('collegeIdImage', values.collegeIdImage, values.collegeIdImage.name);
+  if (values.identity.collegeIdImage && values.identity.collegeStudentId.trim()) {
+    form.append('collegeStudentId', values.identity.collegeStudentId.trim());
+    form.append('collegeIdImage', values.identity.collegeIdImage, values.identity.collegeIdImage.name);
   }
+  if (values.subjectId) form.append('subjectId', values.subjectId);
   return form;
+}
+
+// The National ID number is required on its own now; its photo is optional, and the College ID is a pair.
+export function validateNewStudent(values: { fullName: string; academicId: string; nationalIdNumber: string; identity: IdentityValues }): Record<string, Msg> {
+  const errors: Record<string, Msg> = {};
+  const nationalId = values.nationalIdNumber.trim();
+  if (!nationalId) errors.nationalIdNumber = msg('val.nationalIdNumberRequired');
+  else if (nationalId.length > ID_NUMBER_MAX) errors.nationalIdNumber = msg('val.idNumberMax', { max: ID_NUMBER_MAX });
+  if (values.identity.nationalIdImage) {
+    const problem = validateIdImage(values.identity.nationalIdImage);
+    if (problem) errors.nationalIdImage = problem;
+  }
+  const collegeNumber = values.identity.collegeStudentId.trim();
+  if (collegeNumber && !values.identity.collegeIdImage) errors.collegeIdImage = msg('val.collegeIdImageRequired');
+  if (!collegeNumber && values.identity.collegeIdImage) errors.collegeStudentId = msg('val.collegeIdNumberRequired');
+  if (values.identity.collegeIdImage) {
+    const problem = validateIdImage(values.identity.collegeIdImage);
+    if (problem) errors.collegeIdImage = problem;
+  }
+  if (!values.academicId.trim()) errors.academicId = msg('val.academicIdRequired');
+  return errors;
 }

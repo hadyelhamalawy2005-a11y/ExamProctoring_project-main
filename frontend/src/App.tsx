@@ -19,8 +19,20 @@ import { CreateExamPage, EditExamPage } from './pages/ExamEditorPages';
 import { ExamDetailsPage } from './pages/ExamDetailsPage';
 import { ExamListPage } from './pages/ExamListPage';
 import { ExamMethodPage } from './pages/ExamMethodPage';
-import { FeatureUnavailablePage } from './pages/FeatureUnavailablePage';
+import { ActivateAccountPage } from './pages/ActivateAccountPage';
+import { AttemptPage } from './pages/AttemptPage';
+import { AttemptReviewPage } from './pages/AttemptReviewPage';
+import { ConfirmEmailPage } from './pages/ConfirmEmailPage';
+import { ExamAttemptsPage } from './pages/ExamAttemptsPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { IncidentsPage } from './pages/IncidentsPage';
+import { NotificationsPage } from './pages/NotificationsPage';
+import { RegisterPage } from './pages/RegisterPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { ResultPage } from './pages/ResultPage';
+import { StudentExamDetailPage } from './pages/StudentExamDetailPage';
+import { StudentExamsPage } from './pages/StudentExamsPage';
+import { StudentResultsPage } from './pages/StudentResultsPage';
 import { InstructorCourseDetailPage } from './pages/InstructorCourseDetailPage';
 import { InstructorCoursesPage } from './pages/InstructorCoursesPage';
 import { InstructorGroupDetailPage } from './pages/InstructorGroupDetailPage';
@@ -58,7 +70,12 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      {/* The links the backend emails (PasswordReset:FrontendBaseUrl). Email is off on staging. */}
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/activate-account" element={<ActivateAccountPage />} />
+      <Route path="/confirm-email" element={<ConfirmEmailPage />} />
       <Route
         path="/change-password"
         element={
@@ -83,9 +100,9 @@ export function AppRoutes() {
         <Route path="/exams" element={<ExamListPage />} />
         <Route path="/exams/new/method" element={<ExamMethodPage />} />
         <Route path="/exams/new" element={<CreateExamPage />} />
-        <Route path="/incidents" element={<FeatureUnavailablePage feature="incidents" />} />
-        <Route path="/incidents/:incidentId" element={<FeatureUnavailablePage feature="incidents" />} />
-        <Route path="/exams/:examId/attempts" element={<FeatureUnavailablePage feature="attempts" />} />
+        <Route path="/incidents" element={<IncidentsPage />} />
+        <Route path="/exams/:examId/attempts" element={<ExamAttemptsPage />} />
+        <Route path="/exams/:examId/attempts/:attemptId" element={<AttemptReviewPage />} />
         <Route path="/import" element={<ImportQuestionsPage />} />
         <Route path="/exams/:examId" element={<ExamDetailsPage />} />
         <Route path="/exams/:examId/edit" element={<EditExamPage />} />
@@ -122,13 +139,23 @@ export function AppRoutes() {
         }
       >
         <Route index element={<StudentHomePage />} />
-        <Route path="exams" element={<FeatureUnavailablePage feature="studentExams" />} />
-        <Route path="results" element={<FeatureUnavailablePage feature="studentResults" />} />
-        <Route path="exams/:examId" element={<FeatureUnavailablePage feature="studentExam" />} />
-        <Route path="exams/:examId/consent" element={<FeatureUnavailablePage feature="studentExam" />} />
-        <Route path="exams/:examId/system-check" element={<FeatureUnavailablePage feature="studentExam" />} />
-        <Route path="attempts/:attemptId" element={<FeatureUnavailablePage feature="attempt" />} />
-        <Route path="attempts/:attemptId/result" element={<FeatureUnavailablePage feature="attempt" />} />
+        <Route path="exams" element={<StudentExamsPage />} />
+        <Route path="results" element={<StudentResultsPage />} />
+        <Route path="exams/:examId" element={<StudentExamDetailPage />} />
+        <Route path="attempts/:attemptId" element={<AttemptPage />} />
+        <Route path="attempts/:attemptId/result" element={<ResultPage />} />
+      </Route>
+
+      {/* Notifications: one inbox per account, inside the role's own shell. */}
+      <Route
+        path="/notifications"
+        element={
+          <RequireRole roles={['Admin', 'Instructor', 'Student']}>
+            <ProfileLayout />
+          </RequireRole>
+        }
+      >
+        <Route index element={<NotificationsPage />} />
       </Route>
 
       {/* Profile: the same screen for every role, inside that role's own shell. */}
